@@ -58,6 +58,12 @@ android {
         compose = true
         resValues = true
     }
+    dependenciesInfo {
+        // Omit Google Play-encrypted dependency metadata from APKs and bundles
+        // for clean, inspectable FOSS builds.
+        includeInApk = false
+        includeInBundle = false
+    }
 }
 
 base {
