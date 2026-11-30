@@ -1,25 +1,58 @@
 package com.syxhen.addroidhome.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.syxhen.addroidhome.data.model.ServerConfig
 import com.syxhen.addroidhome.data.network.model.DnsAnswerDto
 import com.syxhen.addroidhome.data.network.model.DnsQuestionDto
 import com.syxhen.addroidhome.data.network.model.FilterListDto
@@ -32,8 +65,13 @@ import com.syxhen.addroidhome.data.network.model.SafeSearchEngine
 import com.syxhen.addroidhome.ui.dashboard.DashboardContent
 import com.syxhen.addroidhome.ui.dashboard.sampleDashboardSnapshot
 import com.syxhen.addroidhome.ui.filters.FiltersContent
+import com.syxhen.addroidhome.ui.icons.add
 import com.syxhen.addroidhome.ui.icons.apps
+import com.syxhen.addroidhome.ui.icons.check_circle
+import com.syxhen.addroidhome.ui.icons.chevron_right
 import com.syxhen.addroidhome.ui.icons.dashboard
+import com.syxhen.addroidhome.ui.icons.delete
+import com.syxhen.addroidhome.ui.icons.edit
 import com.syxhen.addroidhome.ui.icons.filter_list
 import com.syxhen.addroidhome.ui.icons.logout
 import com.syxhen.addroidhome.ui.icons.receipt_long
@@ -103,8 +141,24 @@ fun ConnectedHomeScreen(
     onDismissBlockedServicesFeedback: () -> Unit,
     onDismissSettingsFeedback: () -> Unit,
     modifier: Modifier = Modifier,
+    savedProfiles: List<ServerConfig> = emptyList(),
+    activeProfileId: String? = null,
+    switchingProfileId: String? = null,
+    onSelectProfile: (String) -> Unit = {},
+    onAddServer: () -> Unit = {},
+    onEditProfile: (String) -> Unit = {},
+    onDeleteProfile: (String) -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
+    var showServerSwitcher by remember { mutableStateOf(false) }
+    var lastObservedActiveProfileId by remember { mutableStateOf(activeProfileId) }
+
+    LaunchedEffect(activeProfileId) {
+        if (lastObservedActiveProfileId != activeProfileId) {
+            lastObservedActiveProfileId = activeProfileId
+            showServerSwitcher = false
+        }
+    }
 
     LaunchedEffect(dashboardState.errorMessage) {
         val message = dashboardState.errorMessage ?: return@LaunchedEffect
@@ -148,43 +202,83 @@ fun ConnectedHomeScreen(
         MainTab.Settings -> settingsState.isLoading
     }
 
+    val topBarSubtitle = when (selectedTab) {
+        MainTab.Dashboard -> {
+            val version = dashboardState.snapshot?.status?.version
+                ?.takeIf { it.isNotBlank() }
+                ?.let { "AdGuard Home $it" }
+            val host = dashboardState.serverHost.takeIf {
+                dashboardState.serverName.isNotBlank() && it.isNotBlank()
+            }
+            listOfNotNull(host, version).joinToString(" · ").takeIf { it.isNotBlank() }
+        }
+        MainTab.QueryLog,
+        MainTab.Filters,
+        MainTab.Services,
+        MainTab.Settings,
+        -> dashboardState.serverName.trim()
+            .ifBlank { dashboardState.serverHost }
+            .takeIf { it.isNotBlank() }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = when (selectedTab) {
-                                MainTab.Dashboard -> dashboardState.serverHost.ifBlank { "AdDroid Home" }
-                                MainTab.QueryLog -> "Query Log"
-                                MainTab.Filters -> "Filters"
-                                MainTab.Services -> "Blocked Services"
-                                MainTab.Settings -> "Settings"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        val subtitle = when (selectedTab) {
-                            MainTab.Dashboard -> dashboardState.snapshot?.status?.version
-                                ?.takeIf { it.isNotBlank() }
-                                ?.let { "AdGuard Home $it" }
-                            MainTab.QueryLog,
-                            MainTab.Filters,
-                            MainTab.Services,
-                            MainTab.Settings,
-                            -> dashboardState.serverHost.takeIf { it.isNotBlank() }
-                        }
-                        if (!subtitle.isNullOrBlank()) {
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                    Surface(
+                        onClick = { showServerSwitcher = true },
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.Transparent,
+                        modifier = Modifier.semantics {
+                            role = Role.Button
+                            contentDescription = "Switch server, active: ${dashboardState.displayTitle}"
+                        },
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f, fill = false)) {
+                                Text(
+                                    text = when (selectedTab) {
+                                        MainTab.Dashboard -> dashboardState.displayTitle
+                                        MainTab.QueryLog -> "Query Log"
+                                        MainTab.Filters -> "Filters"
+                                        MainTab.Services -> "Blocked Services"
+                                        MainTab.Settings -> "Settings"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (!topBarSubtitle.isNullOrBlank()) {
+                                    Text(
+                                        text = topBarSubtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            if (switchingProfileId != null) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = chevron_right,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .rotate(90f),
+                                )
+                            }
                         }
                     }
                 },
@@ -199,14 +293,17 @@ fun ConnectedHomeScreen(
                                 MainTab.Settings -> onRefreshSettings()
                             }
                         },
-                        enabled = !isRefreshingActiveTab,
+                        enabled = !isRefreshingActiveTab && switchingProfileId == null,
                     ) {
                         Icon(
                             imageVector = refresh,
                             contentDescription = "Refresh",
                         )
                     }
-                    IconButton(onClick = onDisconnect) {
+                    IconButton(
+                        onClick = onDisconnect,
+                        enabled = switchingProfileId == null,
+                    ) {
                         Icon(
                             imageVector = logout,
                             contentDescription = "Disconnect server",
@@ -312,6 +409,246 @@ fun ConnectedHomeScreen(
             )
         }
     }
+
+    if (showServerSwitcher) {
+        ServerProfilesBottomSheet(
+            profiles = savedProfiles,
+            activeProfileId = activeProfileId,
+            switchingProfileId = switchingProfileId,
+            onSelectProfile = { profileId ->
+                if (profileId == activeProfileId) {
+                    showServerSwitcher = false
+                } else {
+                    onSelectProfile(profileId)
+                }
+            },
+            onAddServer = {
+                showServerSwitcher = false
+                onAddServer()
+            },
+            onEditProfile = { profileId ->
+                showServerSwitcher = false
+                onEditProfile(profileId)
+            },
+            onDeleteProfile = { profileId ->
+                if (profileId == activeProfileId) {
+                    showServerSwitcher = false
+                }
+                onDeleteProfile(profileId)
+            },
+            onDismiss = { showServerSwitcher = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ServerProfilesBottomSheet(
+    profiles: List<ServerConfig>,
+    activeProfileId: String?,
+    switchingProfileId: String?,
+    onSelectProfile: (String) -> Unit,
+    onAddServer: () -> Unit,
+    onEditProfile: (String) -> Unit,
+    onDeleteProfile: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var deletingProfile by remember { mutableStateOf<ServerConfig?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Servers",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (profiles.isNotEmpty()) {
+                    Text(
+                        text = if (profiles.size == 1) "1 saved" else "${profiles.size} saved",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (profiles.isEmpty()) {
+                Text(
+                    text = "No saved server profiles yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    profiles.forEach { profile ->
+                        val isActive = profile.id.isNotBlank() && profile.id == activeProfileId
+                        val isSwitching = profile.id.isNotBlank() && profile.id == switchingProfileId
+                        val hostSubtitle = profile.displayHost.takeIf { it != profile.displayLabel }
+                        val details = listOfNotNull(
+                            hostSubtitle,
+                            profile.username.trim().takeIf { it.isNotBlank() },
+                            "Self-signed TLS".takeIf { profile.trustSelfSignedCerts },
+                        ).joinToString(" · ")
+
+                        Surface(
+                            onClick = { onSelectProfile(profile.id) },
+                            enabled = switchingProfileId == null,
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isActive) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                when {
+                                    isSwitching -> {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+                                    }
+                                    isActive -> {
+                                        Icon(
+                                            imageVector = check_circle,
+                                            contentDescription = "Active server",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = profile.displayLabel,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (details.isNotBlank()) {
+                                        Text(
+                                            text = details,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (isActive) {
+                                                MaterialTheme.colorScheme.onSecondaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { onEditProfile(profile.id) },
+                                    enabled = switchingProfileId == null,
+                                ) {
+                                    Icon(
+                                        imageVector = edit,
+                                        contentDescription = "Edit ${profile.displayLabel}",
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { deletingProfile = profile },
+                                    enabled = switchingProfileId == null,
+                                ) {
+                                    Icon(
+                                        imageVector = delete,
+                                        contentDescription = "Remove ${profile.displayLabel}",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            FilledTonalButton(
+                onClick = onAddServer,
+                enabled = switchingProfileId == null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Add Server")
+            }
+        }
+    }
+
+    deletingProfile?.let { profile ->
+        val isActive = profile.id.isNotBlank() && profile.id == activeProfileId
+        AlertDialog(
+            onDismissRequest = { deletingProfile = null },
+            title = { Text("Remove Server?") },
+            text = {
+                Text(
+                    if (isActive) {
+                        "Remove ${profile.displayLabel} from saved servers? You will be disconnected from this server."
+                    } else {
+                        "Remove ${profile.displayLabel} from saved servers?"
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deletingProfile = null
+                        onDeleteProfile(profile.id)
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text("Remove")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingProfile = null }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -320,10 +657,28 @@ private fun ConnectedHomePreviewHost(
     queryLogState: QueryLogUiState = QueryLogUiState(),
     settingsState: SettingsUiState = SettingsUiState(),
 ) {
+    val sampleProfiles = listOf(
+        ServerConfig(
+            baseUrl = "http://192.168.1.2:3000",
+            username = "admin",
+            password = "",
+            id = "home-primary",
+            name = "Home Primary",
+        ),
+        ServerConfig(
+            baseUrl = "https://dns.lab.local",
+            username = "ops",
+            password = "",
+            trustSelfSignedCerts = true,
+            id = "homelab-backup",
+            name = "Homelab Backup",
+        ),
+    )
     AdDroidHomeTheme(darkTheme = true, dynamicColor = false) {
         ConnectedHomeScreen(
             selectedTab = selectedTab,
             dashboardState = DashboardUiState(
+                serverName = "Home Primary",
                 serverHost = "192.168.1.2:3000",
                 snapshot = sampleDashboardSnapshot(protectionEnabled = true),
                 selectedTimeRange = StatsTimeRange.Last24Hours,
@@ -333,6 +688,8 @@ private fun ConnectedHomePreviewHost(
             filtersState = FiltersUiState(),
             blockedServicesState = BlockedServicesUiState(),
             settingsState = settingsState,
+            savedProfiles = sampleProfiles,
+            activeProfileId = "home-primary",
             onSelectTab = {},
             onRefreshDashboard = {},
             onSelectStatsTimeRange = {},

@@ -13,6 +13,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -46,17 +49,38 @@ fun AdDroidHomeApp() {
         factory = AdGuardViewModel.provideFactory(appContext),
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var pendingProfileSwitchId by remember { mutableStateOf<String?>(null) }
 
     val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
+        val targetProfileId = pendingProfileSwitchId
+        pendingProfileSwitchId = null
         if (granted) {
-            viewModel.connect()
+            if (targetProfileId != null) {
+                viewModel.switchToProfile(targetProfileId)
+            } else {
+                viewModel.connect()
+            }
         } else {
             viewModel.setConnectionError(
                 "Local network permission is required on Android 17 to connect to LAN servers. " +
                     "Allow Nearby devices / Local network access and try again.",
             )
+        }
+    }
+
+    val requestSwitchToProfile: (String) -> Unit = { profileId ->
+        val profile = uiState.savedProfiles.firstOrNull { it.id == profileId }
+        if (
+            profile != null &&
+            Build.VERSION.SDK_INT >= ANDROID_17_API_LEVEL &&
+            requiresLocalNetworkPermission(context, profile.baseUrl)
+        ) {
+            pendingProfileSwitchId = profileId
+            localNetworkPermissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        } else {
+            viewModel.switchToProfile(profileId)
         }
     }
 
@@ -67,15 +91,22 @@ fun AdDroidHomeApp() {
         when (screen) {
             AppScreen.Connection -> ServerConnectionScreen(
                 state = uiState.connection,
+                savedProfiles = uiState.savedProfiles,
+                onServerNameChange = viewModel::onServerNameChange,
                 onServerUrlChange = viewModel::onServerUrlChange,
                 onUsernameChange = viewModel::onUsernameChange,
                 onPasswordChange = viewModel::onPasswordChange,
                 onTrustSelfSignedCertsChange = viewModel::onTrustSelfSignedCertsChange,
+                onSelectSavedProfile = requestSwitchToProfile,
+                onEditSavedProfile = viewModel::startEditProfile,
+                onDeleteSavedProfile = viewModel::deleteProfile,
+                onCancel = viewModel::cancelConnectionEdit,
                 onConnect = {
                     if (
                         Build.VERSION.SDK_INT >= ANDROID_17_API_LEVEL &&
                         requiresLocalNetworkPermission(context, uiState.connection.serverUrl)
                     ) {
+                        pendingProfileSwitchId = null
                         localNetworkPermissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
                     } else {
                         viewModel.connect()
@@ -90,6 +121,13 @@ fun AdDroidHomeApp() {
                 filtersState = uiState.filters,
                 blockedServicesState = uiState.blockedServices,
                 settingsState = uiState.settings,
+                savedProfiles = uiState.savedProfiles,
+                activeProfileId = uiState.activeProfileId,
+                switchingProfileId = uiState.switchingProfileId,
+                onSelectProfile = requestSwitchToProfile,
+                onAddServer = viewModel::startAddServer,
+                onEditProfile = viewModel::startEditProfile,
+                onDeleteProfile = viewModel::deleteProfile,
                 onSelectTab = viewModel::onSelectTab,
                 onRefreshDashboard = viewModel::refreshDashboard,
                 onSelectStatsTimeRange = viewModel::onSelectStatsTimeRange,

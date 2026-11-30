@@ -2,6 +2,7 @@ package com.syxhen.addroidhome.ui
 
 import com.syxhen.addroidhome.data.model.DashboardSnapshot
 import com.syxhen.addroidhome.data.model.ServerConfig
+import com.syxhen.addroidhome.data.model.ServerProfilesSnapshot
 import com.syxhen.addroidhome.data.network.model.BlockedServiceDto
 import com.syxhen.addroidhome.data.network.model.BlockedServicesScheduleDto
 import com.syxhen.addroidhome.data.network.model.DnsQuestionDto
@@ -356,13 +357,162 @@ class AdGuardViewModelTest {
         assertTrue(repository.statsReset)
         assertEquals(refreshCountBeforeReset + 1, repository.dashboardRefreshCount)
     }
+
+    @Test
+    fun `switching between saved profiles resets tab caches and updates dashboard title`() = runTest {
+        val primary = ServerConfig(
+            baseUrl = "http://192.168.1.2:3000",
+            username = "admin",
+            password = "pw1",
+            id = "primary",
+            name = "Home Primary",
+        )
+        val backup = ServerConfig(
+            baseUrl = "https://dns.lab.local",
+            username = "ops",
+            password = "pw2",
+            id = "backup",
+            name = "Homelab Backup",
+        )
+        val repository = FakeAdGuardRepository(
+            savedProfiles = ServerProfilesSnapshot(
+                profiles = listOf(primary, backup),
+                activeProfileId = primary.id,
+            ),
+        )
+        val viewModel = AdGuardViewModel(repository)
+        advanceUntilIdle()
+
+        assertEquals(AppScreen.Dashboard, viewModel.uiState.value.screen)
+        assertEquals("Home Primary", viewModel.uiState.value.dashboard.displayTitle)
+        assertEquals(2, viewModel.uiState.value.savedProfiles.size)
+
+        // Load Query Log on primary server
+        viewModel.onSelectTab(MainTab.QueryLog)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.queryLog.hasLoadedOnce)
+
+        // Switch to backup server
+        viewModel.switchToProfile(backup.id)
+        advanceUntilIdle()
+
+        val afterSwitch = viewModel.uiState.value
+        assertEquals(AppScreen.Dashboard, afterSwitch.screen)
+        assertEquals(backup.id, afterSwitch.activeProfileId)
+        assertEquals("Homelab Backup", afterSwitch.dashboard.displayTitle)
+        assertEquals("dns.lab.local", afterSwitch.dashboard.serverHost)
+        assertNull(afterSwitch.switchingProfileId)
+        assertEquals(MainTab.Dashboard, afterSwitch.selectedTab)
+        assertFalse(afterSwitch.queryLog.hasLoadedOnce)
+    }
+
+    @Test
+    fun `failed switch from dashboard stays on dashboard and shows error`() = runTest {
+        val primary = ServerConfig(
+            baseUrl = "http://192.168.1.2:3000",
+            username = "admin",
+            password = "pw1",
+            id = "primary",
+            name = "Home Primary",
+        )
+        val offline = ServerConfig(
+            baseUrl = "https://offline.lab.local",
+            username = "ops",
+            password = "pw2",
+            id = "offline",
+            name = "Offline Node",
+        )
+        val repository = FakeAdGuardRepository(
+            savedProfiles = ServerProfilesSnapshot(
+                profiles = listOf(primary, offline),
+                activeProfileId = primary.id,
+            ),
+            connectFailureForUrl = mapOf(offline.baseUrl to IllegalStateException("Connection timed out")),
+        )
+        val viewModel = AdGuardViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.switchToProfile(offline.id)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(AppScreen.Dashboard, state.screen)
+        assertEquals(primary.id, state.activeProfileId)
+        assertNull(state.switchingProfileId)
+        assertTrue(state.dashboard.errorMessage?.contains("Offline Node") == true)
+        assertTrue(state.dashboard.errorMessage?.contains("Connection timed out") == true)
+    }
+
+    @Test
+    fun `startAddServer, startEditProfile, cancelConnectionEdit, and deleteProfile behave cleanly`() = runTest {
+        val primary = ServerConfig(
+            baseUrl = "http://192.168.1.2:3000",
+            username = "admin",
+            password = "pw1",
+            id = "primary",
+            name = "Home Primary",
+        )
+        val secondary = ServerConfig(
+            baseUrl = "https://dns.lab.local",
+            username = "ops",
+            password = "pw2",
+            id = "secondary",
+            name = "Secondary",
+        )
+        val repository = FakeAdGuardRepository(
+            savedProfiles = ServerProfilesSnapshot(
+                profiles = listOf(primary, secondary),
+                activeProfileId = primary.id,
+            ),
+        )
+        val viewModel = AdGuardViewModel(repository)
+        advanceUntilIdle()
+
+        // Start adding a server and cancel back to dashboard
+        viewModel.startAddServer()
+        assertEquals(AppScreen.Connection, viewModel.uiState.value.screen)
+        assertTrue(viewModel.uiState.value.connection.canReturnToDashboard)
+        assertEquals("", viewModel.uiState.value.connection.serverUrl)
+
+        viewModel.cancelConnectionEdit()
+        assertEquals(AppScreen.Dashboard, viewModel.uiState.value.screen)
+
+        // Start editing secondary server and verify form pre-populated
+        viewModel.startEditProfile(secondary.id)
+        assertEquals(AppScreen.Connection, viewModel.uiState.value.screen)
+        assertEquals(secondary.id, viewModel.uiState.value.connection.editingProfileId)
+        assertEquals("Secondary", viewModel.uiState.value.connection.serverName)
+        assertEquals(secondary.baseUrl, viewModel.uiState.value.connection.serverUrl)
+        viewModel.cancelConnectionEdit()
+        assertEquals(AppScreen.Dashboard, viewModel.uiState.value.screen)
+
+        // Deleting inactive profile stays on dashboard
+        viewModel.deleteProfile(secondary.id)
+        assertEquals(AppScreen.Dashboard, viewModel.uiState.value.screen)
+        assertEquals(1, viewModel.uiState.value.savedProfiles.size)
+        assertEquals(primary.id, viewModel.uiState.value.activeProfileId)
+
+        // Deleting active profile returns to connection screen
+        viewModel.deleteProfile(primary.id)
+        assertEquals(AppScreen.Connection, viewModel.uiState.value.screen)
+        assertTrue(viewModel.uiState.value.savedProfiles.isEmpty())
+        assertNull(viewModel.uiState.value.activeProfileId)
+    }
 }
 
 private class FakeAdGuardRepository(
-    private var savedConfig: ServerConfig? = null,
+    savedConfig: ServerConfig? = null,
+    savedProfiles: ServerProfilesSnapshot? = null,
     private val connectFailure: Throwable? = null,
+    private val connectFailureForUrl: Map<String, Throwable> = emptyMap(),
     defaultHourlyBuckets: Int = 0,
 ) : AdGuardRepository {
+
+    private var profilesSnapshot: ServerProfilesSnapshot = when {
+        savedProfiles != null -> savedProfiles
+        savedConfig != null -> ServerProfilesSnapshot().upsert(savedConfig)
+        else -> ServerProfilesSnapshot()
+    }
 
     var disconnected = false
     var lastStatsRecentMillis: Long? = null
@@ -438,11 +588,20 @@ private class FakeAdGuardRepository(
         ServiceGroupDto("streaming"),
     )
 
-    override fun getSavedConfig(): ServerConfig? = savedConfig
+    override fun getSavedConfig(): ServerConfig? = profilesSnapshot.activeProfile
+
+    override fun getSavedProfiles(): ServerProfilesSnapshot = profilesSnapshot
+
+    override fun deleteSavedProfile(profileId: String): ServerProfilesSnapshot {
+        profilesSnapshot = profilesSnapshot.withoutProfile(profileId)
+        return profilesSnapshot
+    }
 
     override suspend fun connectAndLoadDashboard(config: ServerConfig): Result<DashboardSnapshot> {
         connectFailure?.let { return Result.failure(it) }
-        savedConfig = config
+        val normalizedUrl = ServerConfig.normalizeBaseUrl(config.baseUrl)
+        connectFailureForUrl[normalizedUrl]?.let { return Result.failure(it) }
+        profilesSnapshot = profilesSnapshot.upsert(config)
         return Result.success(snapshot)
     }
 
@@ -653,6 +812,6 @@ private class FakeAdGuardRepository(
 
     override fun disconnect() {
         disconnected = true
-        savedConfig = null
+        profilesSnapshot = profilesSnapshot.withActiveProfile(null)
     }
 }

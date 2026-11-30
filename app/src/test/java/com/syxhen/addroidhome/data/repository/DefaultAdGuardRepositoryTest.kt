@@ -1,6 +1,7 @@
 package com.syxhen.addroidhome.data.repository
 
 import com.syxhen.addroidhome.data.model.ServerConfig
+import com.syxhen.addroidhome.data.model.ServerProfilesSnapshot
 import com.syxhen.addroidhome.data.network.api.AdGuardHomeApi
 import com.syxhen.addroidhome.data.network.model.AddFilterUrlRequest
 import com.syxhen.addroidhome.data.network.model.BlockedServiceDto
@@ -231,14 +232,63 @@ class DefaultAdGuardRepositoryTest {
     }
 
     @Test
-    fun `disconnect clears storage and active session`() = runTest {
+    fun `disconnect clears active session while preserving saved profiles`() = runTest {
         val storage = FakeServerConfigStorage()
         val repository = DefaultAdGuardRepository(storage) { FakeAdGuardHomeApi() }
-        repository.connectAndLoadDashboard(ServerConfig(baseUrl = "https://adguard.home.local"))
+        repository.connectAndLoadDashboard(
+            ServerConfig(
+                baseUrl = "https://adguard.home.local",
+                name = "Home Primary",
+            ),
+        )
 
         repository.disconnect()
 
         assertNull(storage.load())
+        assertEquals(1, storage.loadProfiles().profiles.size)
+        assertEquals("Home Primary", storage.loadProfiles().profiles.first().name)
+        assertTrue(repository.refreshDashboard().isFailure)
+    }
+
+    @Test
+    fun `connecting multiple servers stores all profiles and supports deletion`() = runTest {
+        val storage = FakeServerConfigStorage()
+        val repository = DefaultAdGuardRepository(storage) { FakeAdGuardHomeApi() }
+
+        assertTrue(
+            repository.connectAndLoadDashboard(
+                ServerConfig(
+                    baseUrl = "http://192.168.1.2:3000",
+                    username = "admin",
+                    name = "Home Primary",
+                ),
+            ).isSuccess,
+        )
+        val firstId = repository.getSavedProfiles().activeProfileId!!
+
+        assertTrue(
+            repository.connectAndLoadDashboard(
+                ServerConfig(
+                    baseUrl = "https://dns.lab.local",
+                    username = "ops",
+                    name = "Homelab",
+                ),
+            ).isSuccess,
+        )
+        val afterSecond = repository.getSavedProfiles()
+        assertEquals(2, afterSecond.profiles.size)
+        val secondId = afterSecond.activeProfileId!!
+
+        // Deleting inactive profile preserves active session
+        val afterDeleteInactive = repository.deleteSavedProfile(firstId)
+        assertEquals(1, afterDeleteInactive.profiles.size)
+        assertEquals(secondId, afterDeleteInactive.activeProfileId)
+        assertTrue(repository.refreshDashboard().isSuccess)
+
+        // Deleting active profile clears active session
+        val afterDeleteActive = repository.deleteSavedProfile(secondId)
+        assertTrue(afterDeleteActive.profiles.isEmpty())
+        assertNull(afterDeleteActive.activeProfileId)
         assertTrue(repository.refreshDashboard().isFailure)
     }
 
@@ -331,15 +381,33 @@ class DefaultAdGuardRepositoryTest {
 }
 
 private class FakeServerConfigStorage(
-    private var saved: ServerConfig? = null,
+    initialConfig: ServerConfig? = null,
 ) : ServerConfigStorage {
-    override fun load(): ServerConfig? = saved
-    override fun save(config: ServerConfig) {
-        saved = config
+    private var snapshot: ServerProfilesSnapshot = if (initialConfig != null) {
+        ServerProfilesSnapshot().upsert(initialConfig)
+    } else {
+        ServerProfilesSnapshot()
+    }
+
+    override fun loadProfiles(): ServerProfilesSnapshot = snapshot
+
+    override fun save(config: ServerConfig): ServerProfilesSnapshot {
+        snapshot = snapshot.upsert(config)
+        return snapshot
+    }
+
+    override fun setActiveProfileId(profileId: String?): ServerProfilesSnapshot {
+        snapshot = snapshot.withActiveProfile(profileId)
+        return snapshot
+    }
+
+    override fun deleteProfile(profileId: String): ServerProfilesSnapshot {
+        snapshot = snapshot.withoutProfile(profileId)
+        return snapshot
     }
 
     override fun clear() {
-        saved = null
+        snapshot = ServerProfilesSnapshot()
     }
 }
 

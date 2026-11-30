@@ -1,6 +1,7 @@
 package com.syxhen.addroidhome.ui
 
 import com.syxhen.addroidhome.data.model.DashboardSnapshot
+import com.syxhen.addroidhome.data.model.ServerConfig
 import com.syxhen.addroidhome.data.network.model.BlockedServiceDto
 import com.syxhen.addroidhome.data.network.model.BlockedServicesScheduleDto
 import com.syxhen.addroidhome.data.network.model.FilterStatusDto
@@ -31,15 +32,21 @@ enum class FiltersSection(val label: String) {
 }
 
 data class ServerConnectionUiState(
+    val editingProfileId: String? = null,
+    val serverName: String = "",
     val serverUrl: String = "",
     val username: String = "",
     val password: String = "",
     val trustSelfSignedCerts: Boolean = false,
     val isConnecting: Boolean = false,
     val errorMessage: String? = null,
+    val canReturnToDashboard: Boolean = false,
 ) {
     val canConnect: Boolean
         get() = serverUrl.isNotBlank() && !isConnecting
+
+    val isEditing: Boolean
+        get() = !editingProfileId.isNullOrBlank()
 }
 
 enum class StatsTimeRange(
@@ -55,6 +62,7 @@ enum class StatsTimeRange(
 }
 
 data class DashboardUiState(
+    val serverName: String = "",
     val serverHost: String = "",
     val snapshot: DashboardSnapshot? = null,
     val selectedTimeRange: StatsTimeRange = StatsTimeRange.Default,
@@ -63,6 +71,9 @@ data class DashboardUiState(
     val isUpdatingProtection: Boolean = false,
     val errorMessage: String? = null,
 ) {
+    val displayTitle: String
+        get() = serverName.trim().ifBlank { serverHost }.ifBlank { "AdDroid Home" }
+
     val availableTimeRanges: List<StatsTimeRange>
         get() = StatsTimeRange.entries.filter { range ->
             val millis = range.recentMillis ?: return@filter true
@@ -184,6 +195,9 @@ data class SettingsUiState(
 data class MainUiState(
     val screen: AppScreen = AppScreen.Connection,
     val selectedTab: MainTab = MainTab.Dashboard,
+    val savedProfiles: List<ServerConfig> = emptyList(),
+    val activeProfileId: String? = null,
+    val switchingProfileId: String? = null,
     val connection: ServerConnectionUiState = ServerConnectionUiState(),
     val dashboard: DashboardUiState = DashboardUiState(),
     val queryLog: QueryLogUiState = QueryLogUiState(),

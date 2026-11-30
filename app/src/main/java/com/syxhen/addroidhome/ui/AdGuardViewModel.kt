@@ -31,6 +31,7 @@ class AdGuardViewModel(
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
+    private var connectJob: Job? = null
     private var dashboardLoadJob: Job? = null
     private var queryLogLoadJob: Job? = null
     private var queryLogSearchDebounceJob: Job? = null
@@ -43,18 +44,45 @@ class AdGuardViewModel(
     }
 
     private fun restoreSavedSession() {
-        val savedConfig = repository.getSavedConfig() ?: return
+        val savedSnapshot = repository.getSavedProfiles()
+        val activeProfile = savedSnapshot.activeProfile ?: repository.getSavedConfig()
+        val profiles = if (savedSnapshot.profiles.isNotEmpty()) {
+            savedSnapshot.profiles
+        } else {
+            listOfNotNull(activeProfile)
+        }
+        _uiState.update { state ->
+            state.copy(
+                savedProfiles = profiles,
+                activeProfileId = activeProfile?.id?.ifBlank { null } ?: savedSnapshot.activeProfileId,
+                connection = if (activeProfile != null) {
+                    state.connection.copy(
+                        editingProfileId = activeProfile.id.ifBlank { null },
+                        serverName = activeProfile.name,
+                        serverUrl = activeProfile.baseUrl,
+                        username = activeProfile.username,
+                        password = activeProfile.password,
+                        trustSelfSignedCerts = activeProfile.trustSelfSignedCerts,
+                    )
+                } else {
+                    state.connection
+                },
+            )
+        }
+        if (activeProfile != null) {
+            connectWithConfig(activeProfile, stayOnDashboardOnFailure = false)
+        }
+    }
+
+    fun onServerNameChange(value: String) {
         _uiState.update { state ->
             state.copy(
                 connection = state.connection.copy(
-                    serverUrl = savedConfig.baseUrl,
-                    username = savedConfig.username,
-                    password = savedConfig.password,
-                    trustSelfSignedCerts = savedConfig.trustSelfSignedCerts,
+                    serverName = value,
+                    errorMessage = null,
                 ),
             )
         }
-        connectWithConfig(savedConfig)
     }
 
     fun onServerUrlChange(value: String) {
@@ -103,12 +131,20 @@ class AdGuardViewModel(
 
     fun setConnectionError(message: String) {
         _uiState.update { state ->
-            state.copy(
-                connection = state.connection.copy(
-                    isConnecting = false,
-                    errorMessage = message,
-                ),
-            )
+            if (state.screen == AppScreen.Dashboard) {
+                state.copy(
+                    switchingProfileId = null,
+                    dashboard = state.dashboard.copy(errorMessage = message),
+                )
+            } else {
+                state.copy(
+                    switchingProfileId = null,
+                    connection = state.connection.copy(
+                        isConnecting = false,
+                        errorMessage = message,
+                    ),
+                )
+            }
         }
     }
 
@@ -120,35 +156,195 @@ class AdGuardViewModel(
             username = form.username,
             password = form.password,
             trustSelfSignedCerts = form.trustSelfSignedCerts,
+            id = form.editingProfileId.orEmpty(),
+            name = form.serverName,
         )
-        connectWithConfig(config)
+        connectWithConfig(config, stayOnDashboardOnFailure = false)
     }
 
-    private fun connectWithConfig(config: ServerConfig) {
+    fun switchToProfile(profileId: String) {
+        val currentState = _uiState.value
+        val target = currentState.savedProfiles.firstOrNull { it.id == profileId }
+            ?: repository.getSavedProfiles().profiles.firstOrNull { it.id == profileId }
+            ?: return
+
+        if (currentState.screen == AppScreen.Dashboard && currentState.activeProfileId == profileId) {
+            return
+        }
+        if (currentState.switchingProfileId != null || currentState.connection.isConnecting) {
+            return
+        }
+
+        val stayOnDashboard = currentState.screen == AppScreen.Dashboard
+        if (!stayOnDashboard) {
+            _uiState.update { state ->
+                state.copy(
+                    connection = state.connection.copy(
+                        editingProfileId = target.id.ifBlank { null },
+                        serverName = target.name,
+                        serverUrl = target.baseUrl,
+                        username = target.username,
+                        password = target.password,
+                        trustSelfSignedCerts = target.trustSelfSignedCerts,
+                        errorMessage = null,
+                    ),
+                )
+            }
+        }
+        connectWithConfig(target, stayOnDashboardOnFailure = stayOnDashboard)
+    }
+
+    fun startAddServer() {
+        val currentState = _uiState.value
+        val canReturn = currentState.screen == AppScreen.Dashboard &&
+            currentState.dashboard.snapshot != null &&
+            currentState.activeProfileId != null
         _uiState.update { state ->
             state.copy(
-                connection = state.connection.copy(
-                    isConnecting = true,
-                    errorMessage = null,
+                screen = AppScreen.Connection,
+                connection = ServerConnectionUiState(
+                    canReturnToDashboard = canReturn,
                 ),
             )
         }
+    }
 
-        viewModelScope.launch {
-            val normalizedConfig = config.copy(baseUrl = ServerConfig.normalizeBaseUrl(config.baseUrl))
+    fun startEditProfile(profileId: String) {
+        val currentState = _uiState.value
+        val target = currentState.savedProfiles.firstOrNull { it.id == profileId }
+            ?: repository.getSavedProfiles().profiles.firstOrNull { it.id == profileId }
+            ?: return
+        val canReturn = currentState.screen == AppScreen.Dashboard &&
+            currentState.dashboard.snapshot != null &&
+            currentState.activeProfileId != null
+        _uiState.update { state ->
+            state.copy(
+                screen = AppScreen.Connection,
+                connection = ServerConnectionUiState(
+                    editingProfileId = target.id.ifBlank { null },
+                    serverName = target.name,
+                    serverUrl = target.baseUrl,
+                    username = target.username,
+                    password = target.password,
+                    trustSelfSignedCerts = target.trustSelfSignedCerts,
+                    canReturnToDashboard = canReturn,
+                ),
+            )
+        }
+    }
+
+    fun cancelConnectionEdit() {
+        val currentState = _uiState.value
+        if (!currentState.connection.canReturnToDashboard || currentState.dashboard.snapshot == null) {
+            return
+        }
+        connectJob?.cancel()
+        _uiState.update { state ->
+            state.copy(
+                screen = AppScreen.Dashboard,
+                switchingProfileId = null,
+                connection = state.connection.copy(
+                    isConnecting = false,
+                    errorMessage = null,
+                    canReturnToDashboard = false,
+                ),
+            )
+        }
+    }
+
+    fun deleteProfile(profileId: String) {
+        val currentState = _uiState.value
+        val wasActiveSession = currentState.activeProfileId == profileId &&
+            (currentState.screen == AppScreen.Dashboard || currentState.connection.canReturnToDashboard)
+        val updated = repository.deleteSavedProfile(profileId)
+
+        if (wasActiveSession) {
+            cancelAllTabJobs()
+            connectJob?.cancel()
+            _uiState.update {
+                MainUiState(
+                    screen = AppScreen.Connection,
+                    selectedTab = MainTab.Dashboard,
+                    savedProfiles = updated.profiles,
+                    activeProfileId = null,
+                    connection = ServerConnectionUiState(),
+                )
+            }
+        } else {
+            _uiState.update { state ->
+                val clearedEditing = if (state.connection.editingProfileId == profileId) {
+                    ServerConnectionUiState(canReturnToDashboard = state.connection.canReturnToDashboard)
+                } else {
+                    state.connection
+                }
+                state.copy(
+                    savedProfiles = updated.profiles,
+                    activeProfileId = updated.activeProfileId,
+                    connection = clearedEditing,
+                )
+            }
+        }
+    }
+
+    private fun connectWithConfig(
+        config: ServerConfig,
+        stayOnDashboardOnFailure: Boolean,
+    ) {
+        connectJob?.cancel()
+        _uiState.update { state ->
+            if (stayOnDashboardOnFailure) {
+                state.copy(
+                    switchingProfileId = config.id.ifBlank { "__switching__" },
+                    dashboard = state.dashboard.copy(errorMessage = null),
+                )
+            } else {
+                state.copy(
+                    switchingProfileId = config.id.ifBlank { null },
+                    connection = state.connection.copy(
+                        isConnecting = true,
+                        errorMessage = null,
+                    ),
+                )
+            }
+        }
+
+        connectJob = viewModelScope.launch {
+            val normalizedConfig = config.copy(
+                baseUrl = ServerConfig.normalizeBaseUrl(config.baseUrl),
+                username = config.username.trim(),
+                name = config.name.trim(),
+            )
             repository.connectAndLoadDashboard(config)
                 .onSuccess { snapshot ->
+                    cancelAllTabJobs()
+                    val savedSnapshot = repository.getSavedProfiles()
+                    val activeProfile = savedSnapshot.activeProfile ?: normalizedConfig
+                    val profiles = if (savedSnapshot.profiles.isNotEmpty()) {
+                        savedSnapshot.profiles
+                    } else {
+                        listOf(activeProfile)
+                    }
                     _uiState.update { state ->
                         state.copy(
                             screen = AppScreen.Dashboard,
                             selectedTab = MainTab.Dashboard,
+                            savedProfiles = profiles,
+                            activeProfileId = activeProfile.id.ifBlank { savedSnapshot.activeProfileId },
+                            switchingProfileId = null,
                             connection = state.connection.copy(
-                                serverUrl = normalizedConfig.baseUrl,
+                                editingProfileId = activeProfile.id.ifBlank { null },
+                                serverName = activeProfile.name,
+                                serverUrl = activeProfile.baseUrl,
+                                username = activeProfile.username,
+                                password = activeProfile.password,
+                                trustSelfSignedCerts = activeProfile.trustSelfSignedCerts,
                                 isConnecting = false,
                                 errorMessage = null,
+                                canReturnToDashboard = false,
                             ),
                             dashboard = DashboardUiState(
-                                serverHost = normalizedConfig.displayHost,
+                                serverName = activeProfile.name,
+                                serverHost = activeProfile.displayHost,
                                 snapshot = snapshot,
                                 selectedTimeRange = StatsTimeRange.Default,
                                 defaultWindowMillis = inferWindowMillis(snapshot.stats),
@@ -164,14 +360,25 @@ class AdGuardViewModel(
                     }
                 }
                 .onFailure { error ->
+                    val message = error.message ?: "Failed to connect to AdGuard Home."
                     _uiState.update { state ->
-                        state.copy(
-                            screen = AppScreen.Connection,
-                            connection = state.connection.copy(
-                                isConnecting = false,
-                                errorMessage = error.message ?: "Failed to connect to AdGuard Home.",
-                            ),
-                        )
+                        if (stayOnDashboardOnFailure) {
+                            state.copy(
+                                switchingProfileId = null,
+                                dashboard = state.dashboard.copy(
+                                    errorMessage = "Could not switch to ${normalizedConfig.displayLabel}: $message",
+                                ),
+                            )
+                        } else {
+                            state.copy(
+                                screen = AppScreen.Connection,
+                                switchingProfileId = null,
+                                connection = state.connection.copy(
+                                    isConnecting = false,
+                                    errorMessage = message,
+                                ),
+                            )
+                        }
                     }
                 }
         }
@@ -1598,18 +1805,18 @@ class AdGuardViewModel(
     }
 
     fun disconnect() {
-        dashboardLoadJob?.cancel()
-        queryLogLoadJob?.cancel()
-        queryLogSearchDebounceJob?.cancel()
-        filtersLoadJob?.cancel()
-        blockedServicesLoadJob?.cancel()
-        settingsLoadJob?.cancel()
+        connectJob?.cancel()
+        cancelAllTabJobs()
         repository.disconnect()
+        val savedSnapshot = repository.getSavedProfiles()
         _uiState.update { state ->
             MainUiState(
                 screen = AppScreen.Connection,
                 selectedTab = MainTab.Dashboard,
+                savedProfiles = savedSnapshot.profiles,
+                activeProfileId = null,
                 connection = ServerConnectionUiState(
+                    serverName = state.connection.serverName,
                     serverUrl = state.connection.serverUrl,
                     username = state.connection.username,
                     password = "",
@@ -1622,6 +1829,15 @@ class AdGuardViewModel(
                 settings = SettingsUiState(),
             )
         }
+    }
+
+    private fun cancelAllTabJobs() {
+        dashboardLoadJob?.cancel()
+        queryLogLoadJob?.cancel()
+        queryLogSearchDebounceJob?.cancel()
+        filtersLoadJob?.cancel()
+        blockedServicesLoadJob?.cancel()
+        settingsLoadJob?.cancel()
     }
 
     private fun applyFilterStatus(
