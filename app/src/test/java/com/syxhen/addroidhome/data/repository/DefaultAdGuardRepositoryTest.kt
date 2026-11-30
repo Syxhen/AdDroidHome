@@ -321,8 +321,10 @@ class DefaultAdGuardRepositoryTest {
         val afterDelete = repository.deleteRewrite(afterUpdate.last()).getOrThrow()
         assertEquals(1, afterDelete.size)
 
+        assertTrue(repository.clearDnsCache().isSuccess)
         assertTrue(repository.clearQueryLog().isSuccess)
         assertTrue(repository.resetStats().isSuccess)
+        assertTrue(fakeApi.dnsCacheCleared)
         assertTrue(fakeApi.queryLogCleared)
         assertTrue(fakeApi.statsReset)
     }
@@ -517,6 +519,7 @@ private class FakeAdGuardHomeApi(
     private var safeSearchConfig: SafeSearchConfigDto = SafeSearchConfigDto()
     private var rewritesEnabled: Boolean = true
     private var rewrites: MutableList<RewriteEntryDto> = initialRewrites.toMutableList()
+    var dnsCacheCleared: Boolean = false
     var queryLogCleared: Boolean = false
     var statsReset: Boolean = false
 
@@ -601,6 +604,11 @@ private class FakeAdGuardHomeApi(
         if (index >= 0) {
             rewrites[index] = request.update
         }
+    }
+
+    override suspend fun clearDnsCache() {
+        failWith?.let { throw it }
+        dnsCacheCleared = true
     }
 
     override suspend fun clearQueryLog() {

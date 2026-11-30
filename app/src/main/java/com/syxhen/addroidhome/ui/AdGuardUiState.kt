@@ -174,6 +174,7 @@ data class SettingsUiState(
     val isUpdatingSafeSearch: Boolean = false,
     val isUpdatingRewritesEnabled: Boolean = false,
     val isMutatingRewrite: Boolean = false,
+    val isClearingDnsCache: Boolean = false,
     val isClearingQueryLog: Boolean = false,
     val isResettingStats: Boolean = false,
     val statusMessage: String? = null,

@@ -251,6 +251,12 @@ interface AdGuardHomeApi {
     )
 
     /**
+     * Clears the DNS cache on the server.
+     */
+    @POST("control/cache_clear")
+    suspend fun clearDnsCache()
+
+    /**
      * Clears all stored DNS query log entries on the server.
      */
     @POST("control/querylog_clear")

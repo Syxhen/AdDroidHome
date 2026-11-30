@@ -1465,6 +1465,44 @@ class AdGuardViewModel(
         }
     }
 
+    fun clearDnsCache() {
+        if (_uiState.value.settings.isClearingDnsCache) return
+        _uiState.update { state ->
+            state.copy(
+                settings = state.settings.copy(
+                    isClearingDnsCache = true,
+                    errorMessage = null,
+                    statusMessage = null,
+                ),
+            )
+        }
+
+        viewModelScope.launch {
+            repository.clearDnsCache()
+                .onSuccess {
+                    _uiState.update { state ->
+                        state.copy(
+                            settings = state.settings.copy(
+                                isClearingDnsCache = false,
+                                statusMessage = "DNS cache cleared",
+                                errorMessage = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update { state ->
+                        state.copy(
+                            settings = state.settings.copy(
+                                isClearingDnsCache = false,
+                                errorMessage = error.message ?: "Failed to clear DNS cache.",
+                            ),
+                        )
+                    }
+                }
+        }
+    }
+
     fun clearQueryLog() {
         if (_uiState.value.settings.isClearingQueryLog) return
         _uiState.update { state ->

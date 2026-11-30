@@ -133,6 +133,8 @@ interface AdGuardRepository {
 
     suspend fun deleteRewrite(entry: RewriteEntryDto): Result<List<RewriteEntryDto>>
 
+    suspend fun clearDnsCache(): Result<Unit>
+
     suspend fun clearQueryLog(): Result<Unit>
 
     suspend fun resetStats(): Result<Unit>
@@ -555,6 +557,13 @@ class DefaultAdGuardRepository(
                 ),
             )
             api.getRewriteList()
+        }
+    }
+
+    override suspend fun clearDnsCache(): Result<Unit> {
+        val api = activeApi ?: return Result.failure(IllegalStateException("Not connected to an AdGuard Home server."))
+        return executeApiCall {
+            api.clearDnsCache()
         }
     }
 

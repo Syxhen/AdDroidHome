@@ -338,6 +338,12 @@ class AdGuardViewModelTest {
         advanceUntilIdle()
         assertEquals(1, viewModel.uiState.value.settings.rewrites.size)
 
+        viewModel.clearDnsCache()
+        advanceUntilIdle()
+        assertTrue(repository.dnsCacheCleared)
+        assertEquals("DNS cache cleared", viewModel.uiState.value.settings.statusMessage)
+        assertFalse(viewModel.uiState.value.settings.isClearingDnsCache)
+
         viewModel.clearQueryLog()
         advanceUntilIdle()
         assertTrue(repository.queryLogCleared)
@@ -366,6 +372,7 @@ private class FakeAdGuardRepository(
     var lastQueryLogFilter: QueryLogFilter = QueryLogFilter.All
     var lastBlockedDomain: String? = null
     var lastBlockAction: Boolean? = null
+    var dnsCacheCleared: Boolean = false
     var queryLogCleared: Boolean = false
     var statsReset: Boolean = false
 
@@ -627,6 +634,11 @@ private class FakeAdGuardRepository(
         }
         settingsSnapshot = settingsSnapshot.copy(rewrites = next)
         return Result.success(next)
+    }
+
+    override suspend fun clearDnsCache(): Result<Unit> {
+        dnsCacheCleared = true
+        return Result.success(Unit)
     }
 
     override suspend fun clearQueryLog(): Result<Unit> {

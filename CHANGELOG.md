@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- One-tap **Clear DNS Cache** (`POST /control/cache_clear`) action in Settings → Server Maintenance.
+
+### Changed
+- Excluded encrypted credential preferences (`addroid_home_secure_prefs.xml`) from Android cloud backup and device-to-device transfer (`backup_rules.xml` and `data_extraction_rules.xml`).
+- Disabled the AGP `dependenciesInfo` block in APK and bundle outputs for clean, inspectable FOSS builds.
+
 ## [1.0.0] - 2026-11-27
 
 First public release of **AdDroid Home**.

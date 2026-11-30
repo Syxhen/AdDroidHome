@@ -70,6 +70,7 @@ fun SettingsContent(
     onAddRewrite: (domain: String, answer: String, enabled: Boolean) -> Unit,
     onUpdateRewrite: (target: RewriteEntryDto, updated: RewriteEntryDto) -> Unit,
     onDeleteRewrite: (RewriteEntryDto) -> Unit,
+    onClearDnsCache: () -> Unit,
     onClearQueryLog: () -> Unit,
     onResetStats: () -> Unit,
     modifier: Modifier = Modifier,
@@ -123,8 +124,10 @@ fun SettingsContent(
 
                 item(key = "maintenance") {
                     MaintenanceCard(
+                        isClearingDnsCache = state.isClearingDnsCache,
                         isClearingQueryLog = state.isClearingQueryLog,
                         isResettingStats = state.isResettingStats,
+                        onClearDnsCacheClick = onClearDnsCache,
                         onClearQueryLogClick = { showClearLogConfirm = true },
                         onResetStatsClick = { showResetStatsConfirm = true },
                     )
@@ -570,8 +573,10 @@ private fun RewriteEntryRow(
 
 @Composable
 private fun MaintenanceCard(
+    isClearingDnsCache: Boolean,
     isClearingQueryLog: Boolean,
     isResettingStats: Boolean,
+    onClearDnsCacheClick: () -> Unit,
     onClearQueryLogClick: () -> Unit,
     onResetStatsClick: () -> Unit,
 ) {
@@ -589,10 +594,20 @@ private fun MaintenanceCard(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Clear stored logs or reset dashboard counters on AdGuard Home.",
+                    text = "Flush the DNS cache, clear stored logs, or reset dashboard counters on AdGuard Home.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+
+            FilledTonalButton(
+                onClick = onClearDnsCacheClick,
+                enabled = !isClearingDnsCache,
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .fillMaxWidth(),
+            ) {
+                Text(if (isClearingDnsCache) "Clearing DNS Cache..." else "Clear DNS Cache")
             }
 
             OutlinedButton(
@@ -739,6 +754,7 @@ private fun SettingsScreenLightPreview() {
                 onAddRewrite = { _, _, _ -> },
                 onUpdateRewrite = { _, _ -> },
                 onDeleteRewrite = {},
+                onClearDnsCache = {},
                 onClearQueryLog = {},
                 onResetStats = {},
             )
@@ -762,6 +778,7 @@ private fun SettingsScreenDarkPreview() {
                 onAddRewrite = { _, _, _ -> },
                 onUpdateRewrite = { _, _ -> },
                 onDeleteRewrite = {},
+                onClearDnsCache = {},
                 onClearQueryLog = {},
                 onResetStats = {},
             )

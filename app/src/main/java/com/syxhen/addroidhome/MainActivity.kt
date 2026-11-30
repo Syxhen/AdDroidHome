@@ -130,6 +130,7 @@ fun AdDroidHomeApp() {
                 onAddRewrite = viewModel::addRewrite,
                 onUpdateRewrite = viewModel::updateRewrite,
                 onDeleteRewrite = viewModel::deleteRewrite,
+                onClearDnsCache = viewModel::clearDnsCache,
                 onClearQueryLog = viewModel::clearQueryLog,
                 onResetStats = viewModel::resetStats,
                 onDisconnect = viewModel::disconnect,
