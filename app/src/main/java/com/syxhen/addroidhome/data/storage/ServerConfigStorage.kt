@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
 import com.syxhen.addroidhome.data.model.ServerConfig
+import com.syxhen.addroidhome.data.model.ServerProfilesSnapshot
 import com.syxhen.addroidhome.data.network.AdGuardNetworkFactory
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -14,14 +15,18 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 interface ServerConfigStorage {
-    fun load(): ServerConfig?
-    fun save(config: ServerConfig)
+    fun load(): ServerConfig? = loadProfiles().activeProfile
+    fun loadProfiles(): ServerProfilesSnapshot
+    fun save(config: ServerConfig): ServerProfilesSnapshot
+    fun setActiveProfileId(profileId: String?): ServerProfilesSnapshot
+    fun deleteProfile(profileId: String): ServerProfilesSnapshot
     fun clear()
 }
 
 /**
- * Encrypts [ServerConfig] using an Android Keystore AES-256/GCM key and persists
- * the IV + ciphertext in private SharedPreferences.
+ * Encrypts [ServerProfilesSnapshot] using an Android Keystore AES-256/GCM key and persists
+ * the IV + ciphertext in private SharedPreferences. Automatically migrates legacy single-server
+ * payloads on first read.
  */
 class EncryptedServerConfigStorage(
     context: Context,
@@ -30,36 +35,95 @@ class EncryptedServerConfigStorage(
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val json = AdGuardNetworkFactory.json
 
-    override fun load(): ServerConfig? {
-        val ivEncoded = prefs.getString(KEY_IV, null) ?: return null
-        val payloadEncoded = prefs.getString(KEY_PAYLOAD, null) ?: return null
-        return runCatching {
-            val iv = Base64.decode(ivEncoded, Base64.NO_WRAP)
-            val encrypted = Base64.decode(payloadEncoded, Base64.NO_WRAP)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
-            val plaintext = cipher.doFinal(encrypted).decodeToString()
+    override fun loadProfiles(): ServerProfilesSnapshot {
+        val profilesIv = prefs.getString(KEY_PROFILES_IV, null)
+        val profilesPayload = prefs.getString(KEY_PROFILES_PAYLOAD, null)
+        if (profilesIv != null && profilesPayload != null) {
+            return runCatching {
+                val plaintext = decrypt(profilesIv, profilesPayload)
+                json.decodeFromString<ServerProfilesSnapshot>(plaintext)
+            }.onFailure {
+                clearProfilesKeys()
+            }.getOrDefault(ServerProfilesSnapshot())
+        }
+
+        // Seamless migration from v1 single-server storage.
+        val legacyIv = prefs.getString(KEY_LEGACY_IV, null) ?: return ServerProfilesSnapshot()
+        val legacyPayload = prefs.getString(KEY_LEGACY_PAYLOAD, null) ?: return ServerProfilesSnapshot()
+        val migratedConfig = runCatching {
+            val plaintext = decrypt(legacyIv, legacyPayload)
             json.decodeFromString<ServerConfig>(plaintext)
         }.onFailure {
-            clear()
-        }.getOrNull()
+            clearLegacyKeys()
+        }.getOrNull() ?: return ServerProfilesSnapshot()
+
+        val migratedSnapshot = ServerProfilesSnapshot().upsert(migratedConfig)
+        persistSnapshot(migratedSnapshot)
+        clearLegacyKeys()
+        return migratedSnapshot
     }
 
-    override fun save(config: ServerConfig) {
-        val plaintext = json.encodeToString(config).encodeToByteArray()
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
-        val encrypted = cipher.doFinal(plaintext)
-        prefs.edit {
-            putString(KEY_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            putString(KEY_PAYLOAD, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+    override fun save(config: ServerConfig): ServerProfilesSnapshot {
+        val next = loadProfiles().upsert(config)
+        persistSnapshot(next)
+        return next
+    }
+
+    override fun setActiveProfileId(profileId: String?): ServerProfilesSnapshot {
+        val next = loadProfiles().withActiveProfile(profileId)
+        persistSnapshot(next)
+        return next
+    }
+
+    override fun deleteProfile(profileId: String): ServerProfilesSnapshot {
+        val next = loadProfiles().withoutProfile(profileId)
+        if (next.profiles.isEmpty()) {
+            clear()
+        } else {
+            persistSnapshot(next)
         }
+        return next
     }
 
     override fun clear() {
         prefs.edit {
-            remove(KEY_IV)
-            remove(KEY_PAYLOAD)
+            remove(KEY_PROFILES_IV)
+            remove(KEY_PROFILES_PAYLOAD)
+            remove(KEY_LEGACY_IV)
+            remove(KEY_LEGACY_PAYLOAD)
+        }
+    }
+
+    private fun persistSnapshot(snapshot: ServerProfilesSnapshot) {
+        val plaintext = json.encodeToString(snapshot).encodeToByteArray()
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
+        val encrypted = cipher.doFinal(plaintext)
+        prefs.edit {
+            putString(KEY_PROFILES_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            putString(KEY_PROFILES_PAYLOAD, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+        }
+    }
+
+    private fun decrypt(ivEncoded: String, payloadEncoded: String): String {
+        val iv = Base64.decode(ivEncoded, Base64.NO_WRAP)
+        val encrypted = Base64.decode(payloadEncoded, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
+        return cipher.doFinal(encrypted).decodeToString()
+    }
+
+    private fun clearProfilesKeys() {
+        prefs.edit {
+            remove(KEY_PROFILES_IV)
+            remove(KEY_PROFILES_PAYLOAD)
+        }
+    }
+
+    private fun clearLegacyKeys() {
+        prefs.edit {
+            remove(KEY_LEGACY_IV)
+            remove(KEY_LEGACY_PAYLOAD)
         }
     }
 
@@ -87,7 +151,9 @@ class EncryptedServerConfigStorage(
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val GCM_TAG_LENGTH_BITS = 128
         const val PREFS_NAME = "addroid_home_secure_prefs"
-        const val KEY_IV = "server_config_iv"
-        const val KEY_PAYLOAD = "server_config_payload"
+        const val KEY_LEGACY_IV = "server_config_iv"
+        const val KEY_LEGACY_PAYLOAD = "server_config_payload"
+        const val KEY_PROFILES_IV = "server_profiles_iv"
+        const val KEY_PROFILES_PAYLOAD = "server_profiles_payload"
     }
 }

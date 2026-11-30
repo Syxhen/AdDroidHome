@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Multi-Server Profiles:**
+  - Save, label, edit, and remove multiple AdGuard Home server profiles in Android Keystore–encrypted storage with automatic migration from single-server configs.
+  - Switch between saved servers from a top-bar bottom sheet without re-entering credentials, preserving saved profiles on disconnect and checking Android 17 `ACCESS_LOCAL_NETWORK` permission when switching to LAN nodes.
 - One-tap **Clear DNS Cache** (`POST /control/cache_clear`) action in Settings → Server Maintenance.
 
 ### Changed

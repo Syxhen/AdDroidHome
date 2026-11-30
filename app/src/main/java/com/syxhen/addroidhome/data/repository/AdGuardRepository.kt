@@ -3,6 +3,7 @@ package com.syxhen.addroidhome.data.repository
 import com.syxhen.addroidhome.data.model.CustomRuleUpdater
 import com.syxhen.addroidhome.data.model.DashboardSnapshot
 import com.syxhen.addroidhome.data.model.ServerConfig
+import com.syxhen.addroidhome.data.model.ServerProfilesSnapshot
 import com.syxhen.addroidhome.data.network.AdGuardNetworkFactory
 import com.syxhen.addroidhome.data.network.LocalNetworkPolicy
 import com.syxhen.addroidhome.data.network.api.AdGuardHomeApi
@@ -58,6 +59,8 @@ data class SettingsSnapshot(
 
 interface AdGuardRepository {
     fun getSavedConfig(): ServerConfig?
+    fun getSavedProfiles(): ServerProfilesSnapshot
+    fun deleteSavedProfile(profileId: String): ServerProfilesSnapshot
     suspend fun connectAndLoadDashboard(config: ServerConfig): Result<DashboardSnapshot>
     suspend fun refreshDashboard(recentMillis: Long? = null): Result<DashboardSnapshot>
     suspend fun setProtection(
@@ -169,6 +172,17 @@ class DefaultAdGuardRepository(
 
     override fun getSavedConfig(): ServerConfig? = storage.load()
 
+    override fun getSavedProfiles(): ServerProfilesSnapshot = storage.loadProfiles()
+
+    override fun deleteSavedProfile(profileId: String): ServerProfilesSnapshot {
+        if (activeConfig?.id == profileId) {
+            activeConfig = null
+            activeApi = null
+            lastServerVersion = ""
+        }
+        return storage.deleteProfile(profileId)
+    }
+
     override suspend fun connectAndLoadDashboard(config: ServerConfig): Result<DashboardSnapshot> {
         val normalizedUrl = ServerConfig.normalizeBaseUrl(config.baseUrl)
         if (!ServerConfig.isValidUrl(normalizedUrl)) {
@@ -184,16 +198,17 @@ class DefaultAdGuardRepository(
         val normalizedConfig = config.copy(
             baseUrl = normalizedUrl,
             username = config.username.trim(),
+            name = config.name.trim(),
         )
         val candidateApi = runCatching { apiFactory(normalizedConfig) }.getOrElse { error ->
             return Result.failure(IllegalArgumentException(mapErrorMessage(error), error))
         }
 
         return fetchSnapshot(candidateApi).onSuccess { snapshot ->
-            activeConfig = normalizedConfig
+            val savedSnapshot = storage.save(normalizedConfig)
+            activeConfig = savedSnapshot.activeProfile ?: normalizedConfig
             activeApi = candidateApi
             lastServerVersion = snapshot.status.version
-            storage.save(normalizedConfig)
         }
     }
 
@@ -585,7 +600,7 @@ class DefaultAdGuardRepository(
         activeConfig = null
         activeApi = null
         lastServerVersion = ""
-        storage.clear()
+        storage.setActiveProfileId(null)
     }
 
     private suspend fun <T> executeApiCall(block: suspend () -> T): Result<T> {
