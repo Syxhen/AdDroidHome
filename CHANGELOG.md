@@ -6,15 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-30
+
+Adds multi-server profile management so users can save, label, edit, remove, and switch between multiple AdGuard Home instances without re-entering credentials.
+
 ### Added
 - **Multi-Server Profiles:**
   - Save, label, edit, and remove multiple AdGuard Home server profiles in Android Keystore–encrypted storage with automatic migration from single-server configs.
   - Switch between saved servers from a top-bar bottom sheet without re-entering credentials, preserving saved profiles on disconnect and checking Android 17 `ACCESS_LOCAL_NETWORK` permission when switching to LAN nodes.
-- One-tap **Clear DNS Cache** (`POST /control/cache_clear`) action in Settings → Server Maintenance.
-
-### Changed
-- Excluded encrypted credential preferences (`addroid_home_secure_prefs.xml`) from Android cloud backup and device-to-device transfer (`backup_rules.xml` and `data_extraction_rules.xml`).
-- Disabled the AGP `dependenciesInfo` block in APK and bundle outputs for clean, inspectable FOSS builds.
+- **Clear DNS Cache:**
+  - One-tap **Clear DNS Cache** (`POST /control/cache_clear`) action in Settings → Server Maintenance.
 
 ## [1.0.0] - 2026-11-27
 
@@ -46,5 +47,6 @@ First public release of **AdDroid Home**.
   - Unit test suite covering DTO serialization, repository calls, ViewModel flows, custom rule updates, and LAN security policy.
   - GitHub Actions CI and tag-driven dual-APK release workflow (`addroidhome.apk`, `addroidhome-debug.apk`, `SHA256SUMS.txt`).
 
-[Unreleased]: https://github.com/Syxhen/AdDroidHome/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Syxhen/AdDroidHome/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Syxhen/AdDroidHome/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Syxhen/AdDroidHome/releases/tag/v1.0.0
