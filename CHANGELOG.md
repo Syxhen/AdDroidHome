@@ -14,6 +14,13 @@ All notable changes to this project are documented here. The format follows
   - Toggle or pause AdGuard Home DNS protection directly from Android's Quick Settings shade (`AdGuard DNS`), showing live protection status, pause countdown, and active server label.
   - Configurable tap action in **Settings → Quick Settings Tile** (`Pause 5 min`, `Pause 15 min`, `Pause 1 hour`, or `Toggle off`) with one-tap tile addition on Android 13+ (`StatusBarManager.requestAddTileService`), lock-screen unlock gating, and long-press deep-linking into Settings.
 
+### Changed
+- **Material 3 1.5.0 & Expressive UI:**
+  - Upgraded Jetpack Compose BOM to `2026.12.00` (Material 3 `1.5.0`) and `compileSdk` to Android `37.1`, adopting `MaterialExpressiveTheme` with `MotionScheme.expressive()`.
+  - Replaced single-select `FilterChip` rows with connected `FilledTonalToggleButton` groups across Dashboard, Query Log, Filters, and Settings.
+  - Migrated list stacks in Query Log, Filters, Blocked Services, Saved Servers, and the server switcher sheet to `SegmentedListItem` groups, and upgraded screen-level loading spinners to `CircularWavyProgressIndicator`.
+  - Removed obsolete `ExperimentalMaterial3Api` and `ExperimentalLayoutApi` opt-ins and replaced deprecated `rememberModalBottomSheetState` calls with `rememberBottomSheetState`.
+
 ## [1.1.0] - 2026-11-30
 
 Adds multi-server profile management so users can save, label, edit, remove, and switch between multiple AdGuard Home instances without re-entering credentials.

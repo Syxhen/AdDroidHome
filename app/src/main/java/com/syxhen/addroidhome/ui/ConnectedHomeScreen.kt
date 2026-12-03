@@ -22,18 +22,21 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -85,7 +88,6 @@ import com.syxhen.addroidhome.ui.settings.SettingsContent
 import com.syxhen.addroidhome.ui.settings.sampleSettingsState
 import com.syxhen.addroidhome.ui.theme.AdDroidHomeTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConnectedHomeScreen(
     selectedTab: MainTab,
@@ -464,7 +466,10 @@ private fun ServerProfilesBottomSheet(
     onDeleteProfile: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
     var deletingProfile by remember { mutableStateOf<ServerConfig?>(null) }
 
     ModalBottomSheet(
@@ -510,9 +515,9 @@ private fun ServerProfilesBottomSheet(
                         .fillMaxWidth()
                         .heightIn(max = 360.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                 ) {
-                    profiles.forEach { profile ->
+                    profiles.forEachIndexed { index, profile ->
                         val isActive = profile.id.isNotBlank() && profile.id == activeProfileId
                         val isSwitching = profile.id.isNotBlank() && profile.id == switchingProfileId
                         val hostSubtitle = profile.displayHost.takeIf { it != profile.displayLabel }
@@ -522,32 +527,27 @@ private fun ServerProfilesBottomSheet(
                             "Self-signed TLS".takeIf { profile.trustSelfSignedCerts },
                         ).joinToString(" · ")
 
-                        Surface(
+                        SegmentedListItem(
+                            selected = isActive,
                             onClick = { onSelectProfile(profile.id) },
+                            shapes = ListItemDefaults.segmentedShapes(
+                                index = index,
+                                count = profiles.size,
+                            ),
+                            colors = ListItemDefaults.segmentedColors(),
                             enabled = switchingProfileId == null,
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (isActive) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
                             modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                when {
-                                    isSwitching -> {
+                            leadingContent = when {
+                                isSwitching -> {
+                                    {
                                         CircularProgressIndicator(
                                             modifier = Modifier.size(18.dp),
                                             strokeWidth = 2.dp,
                                         )
                                     }
-                                    isActive -> {
+                                }
+                                isActive -> {
+                                    {
                                         Icon(
                                             imageVector = check_circle,
                                             contentDescription = "Active server",
@@ -556,53 +556,51 @@ private fun ServerProfilesBottomSheet(
                                         )
                                     }
                                 }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
+                                else -> null
+                            },
+                            supportingContent = if (details.isNotBlank()) {
+                                {
                                     Text(
-                                        text = profile.displayLabel,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
+                                        text = details,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    if (details.isNotBlank()) {
-                                        Text(
-                                            text = details,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (isActive) {
-                                                MaterialTheme.colorScheme.onSecondaryContainer
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                                }
+                            } else {
+                                null
+                            },
+                            trailingContent = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = { onEditProfile(profile.id) },
+                                        enabled = switchingProfileId == null,
+                                    ) {
+                                        Icon(
+                                            imageVector = edit,
+                                            contentDescription = "Edit ${profile.displayLabel}",
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { deletingProfile = profile },
+                                        enabled = switchingProfileId == null,
+                                    ) {
+                                        Icon(
+                                            imageVector = delete,
+                                            contentDescription = "Remove ${profile.displayLabel}",
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
                                 }
-                                IconButton(
-                                    onClick = { onEditProfile(profile.id) },
-                                    enabled = switchingProfileId == null,
-                                ) {
-                                    Icon(
-                                        imageVector = edit,
-                                        contentDescription = "Edit ${profile.displayLabel}",
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { deletingProfile = profile },
-                                    enabled = switchingProfileId == null,
-                                ) {
-                                    Icon(
-                                        imageVector = delete,
-                                        contentDescription = "Remove ${profile.displayLabel}",
-                                        tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
+                            },
+                        ) {
+                            Text(
+                                text = profile.displayLabel,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }

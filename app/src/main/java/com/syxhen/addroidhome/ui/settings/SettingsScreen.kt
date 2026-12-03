@@ -3,7 +3,6 @@ package com.syxhen.addroidhome.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,9 +17,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -33,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButtonSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,12 +52,12 @@ import com.syxhen.addroidhome.data.network.model.SafeSearchConfigDto
 import com.syxhen.addroidhome.data.network.model.SafeSearchEngine
 import com.syxhen.addroidhome.tile.QuickSettingsTileAction
 import com.syxhen.addroidhome.ui.SettingsUiState
+import com.syxhen.addroidhome.ui.components.ConnectedToggleButtonGroup
 import com.syxhen.addroidhome.ui.icons.add
 import com.syxhen.addroidhome.ui.icons.delete
 import com.syxhen.addroidhome.ui.icons.edit
 import com.syxhen.addroidhome.ui.theme.AdDroidHomeTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsContent(
     state: SettingsUiState,
@@ -94,7 +93,7 @@ fun SettingsContent(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator()
+                CircularWavyProgressIndicator()
             }
         } else {
             LazyColumn(
@@ -278,7 +277,6 @@ fun SettingsContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProtectionSettingsCard(
     state: SettingsUiState,
@@ -582,7 +580,6 @@ private fun RewriteEntryRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuickSettingsTileCard(
     selectedAction: QuickSettingsTileAction,
@@ -609,18 +606,13 @@ private fun QuickSettingsTileCard(
                 )
             }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                QuickSettingsTileAction.entries.forEach { action ->
-                    FilterChip(
-                        selected = selectedAction == action,
-                        onClick = { onSelectAction(action) },
-                        label = { Text(action.label) },
-                    )
-                }
-            }
+            ConnectedToggleButtonGroup(
+                options = QuickSettingsTileAction.entries,
+                selectedOption = selectedAction,
+                onOptionSelected = onSelectAction,
+                label = { it.label },
+                buttonSize = ToggleButtonSize.Small,
+            )
 
             FilledTonalButton(
                 onClick = onAddTileClick,
