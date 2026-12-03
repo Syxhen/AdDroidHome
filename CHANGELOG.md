@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Session Restore Screen:**
+  - Displays a dedicated branded startup screen while reconnecting to a saved AdGuard Home server so the connection form no longer flashes on cold launch, with a delayed **Change server** button if reconnection stalls.
 - **Check Host:**
   - Test any domain or pasted URL directly in **Filters** (`GET /control/filtering/check_host`) to see whether it is blocked, allowed, or rewritten.
   - Displays the verdict badge, matched rules with resolved blocklist, allowlist, or custom rule names, plus CNAME and IP answers when rewritten.

@@ -71,6 +71,7 @@ class AdGuardViewModel(
         }
         _uiState.update { state ->
             state.copy(
+                screen = if (activeProfile != null) AppScreen.Restoring else AppScreen.Connection,
                 savedProfiles = profiles,
                 activeProfileId = activeProfile?.id?.ifBlank { null } ?: savedSnapshot.activeProfileId,
                 connection = if (activeProfile != null) {
@@ -156,6 +157,7 @@ class AdGuardViewModel(
                 )
             } else {
                 state.copy(
+                    screen = AppScreen.Connection,
                     switchingProfileId = null,
                     connection = state.connection.copy(
                         isConnecting = false,
@@ -246,6 +248,21 @@ class AdGuardViewModel(
                     password = target.password,
                     trustSelfSignedCerts = target.trustSelfSignedCerts,
                     canReturnToDashboard = canReturn,
+                ),
+            )
+        }
+    }
+
+    fun cancelSessionRestore() {
+        if (_uiState.value.screen != AppScreen.Restoring) return
+        connectJob?.cancel()
+        _uiState.update { state ->
+            state.copy(
+                screen = AppScreen.Connection,
+                switchingProfileId = null,
+                connection = state.connection.copy(
+                    isConnecting = false,
+                    errorMessage = null,
                 ),
             )
         }

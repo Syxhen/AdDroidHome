@@ -15,6 +15,7 @@ import com.syxhen.addroidhome.data.network.model.formatServiceGroupLabel
 import com.syxhen.addroidhome.tile.QuickSettingsTileAction
 
 enum class AppScreen {
+    Restoring,
     Connection,
     Dashboard,
 }

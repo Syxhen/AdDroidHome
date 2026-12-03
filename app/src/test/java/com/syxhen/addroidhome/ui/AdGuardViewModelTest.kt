@@ -92,16 +92,66 @@ class AdGuardViewModelTest {
     }
 
     @Test
-    fun `saved config automatically restores dashboard session`() = runTest {
+    fun `saved config starts in restoring screen and automatically restores dashboard session`() = runTest {
         val repository = FakeAdGuardRepository(
             savedConfig = ServerConfig("https://adguard.home.local", "admin", "pw"),
         )
 
         val viewModel = AdGuardViewModel(repository)
+        assertEquals(AppScreen.Restoring, viewModel.uiState.value.screen)
+        assertTrue(viewModel.uiState.value.connection.isConnecting)
+
         advanceUntilIdle()
 
         assertEquals(AppScreen.Dashboard, viewModel.uiState.value.screen)
         assertEquals("adguard.home.local", viewModel.uiState.value.dashboard.serverHost)
+    }
+
+    @Test
+    fun `saved config restore failure falls back to connection screen with error`() = runTest {
+        val repository = FakeAdGuardRepository(
+            savedConfig = ServerConfig("https://adguard.home.local", "admin", "pw"),
+            connectFailure = IllegalStateException("Server unreachable"),
+        )
+
+        val viewModel = AdGuardViewModel(repository)
+        assertEquals(AppScreen.Restoring, viewModel.uiState.value.screen)
+
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(AppScreen.Connection, state.screen)
+        assertEquals("Server unreachable", state.connection.errorMessage)
+        assertEquals("https://adguard.home.local", state.connection.serverUrl)
+        assertFalse(state.connection.isConnecting)
+    }
+
+    @Test
+    fun `canceling session restore switches to connection screen without error`() = runTest {
+        val repository = FakeAdGuardRepository(
+            savedConfig = ServerConfig("https://adguard.home.local", "admin", "pw"),
+        )
+
+        val viewModel = AdGuardViewModel(repository)
+        assertEquals(AppScreen.Restoring, viewModel.uiState.value.screen)
+
+        viewModel.cancelSessionRestore()
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals(AppScreen.Connection, state.screen)
+        assertNull(state.connection.errorMessage)
+        assertFalse(state.connection.isConnecting)
+    }
+
+    @Test
+    fun `no saved config starts on connection screen`() = runTest {
+        val repository = FakeAdGuardRepository()
+
+        val viewModel = AdGuardViewModel(repository)
+
+        assertEquals(AppScreen.Connection, viewModel.uiState.value.screen)
+        assertFalse(viewModel.uiState.value.connection.isConnecting)
     }
 
     @Test
