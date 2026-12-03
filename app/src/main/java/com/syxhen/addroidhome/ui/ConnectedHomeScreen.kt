@@ -62,6 +62,7 @@ import com.syxhen.addroidhome.data.network.model.QueryLogItemDto
 import com.syxhen.addroidhome.data.network.model.ResultRuleDto
 import com.syxhen.addroidhome.data.network.model.RewriteEntryDto
 import com.syxhen.addroidhome.data.network.model.SafeSearchEngine
+import com.syxhen.addroidhome.tile.QuickSettingsTileAction
 import com.syxhen.addroidhome.ui.dashboard.DashboardContent
 import com.syxhen.addroidhome.ui.dashboard.sampleDashboardSnapshot
 import com.syxhen.addroidhome.ui.filters.FiltersContent
@@ -148,6 +149,8 @@ fun ConnectedHomeScreen(
     onAddServer: () -> Unit = {},
     onEditProfile: (String) -> Unit = {},
     onDeleteProfile: (String) -> Unit = {},
+    onSelectQuickSettingsTileAction: (QuickSettingsTileAction) -> Unit = {},
+    onAddQuickSettingsTile: () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var showServerSwitcher by remember { mutableStateOf(false) }
@@ -405,6 +408,8 @@ fun ConnectedHomeScreen(
                 onClearDnsCache = onClearDnsCache,
                 onClearQueryLog = onClearQueryLog,
                 onResetStats = onResetStats,
+                onSelectQuickSettingsTileAction = onSelectQuickSettingsTileAction,
+                onAddQuickSettingsTile = onAddQuickSettingsTile,
                 modifier = Modifier.padding(innerPadding),
             )
         }

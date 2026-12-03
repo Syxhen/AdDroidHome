@@ -21,6 +21,9 @@ import com.syxhen.addroidhome.data.repository.AdGuardRepository
 import com.syxhen.addroidhome.data.repository.BlockedServicesSnapshot
 import com.syxhen.addroidhome.data.repository.FilterRefreshResult
 import com.syxhen.addroidhome.data.repository.SettingsSnapshot
+import com.syxhen.addroidhome.tile.QuickSettingsTileAction
+import com.syxhen.addroidhome.tile.QuickSettingsTilePreferences
+import com.syxhen.addroidhome.tile.TileAddResult
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.coroutines.Dispatchers
@@ -497,6 +500,59 @@ class AdGuardViewModelTest {
         assertEquals(AppScreen.Connection, viewModel.uiState.value.screen)
         assertTrue(viewModel.uiState.value.savedProfiles.isEmpty())
         assertNull(viewModel.uiState.value.activeProfileId)
+    }
+
+    @Test
+    fun `quick settings tile preferences, refresh notifications, and tile preferences navigation work`() = runTest {
+        val repository = FakeAdGuardRepository(
+            savedConfig = ServerConfig("https://adguard.home.local", "admin", "pw"),
+        )
+        val tilePrefs = FakeTilePreferences(QuickSettingsTileAction.Pause5Minutes)
+        var tileRefreshCount = 0
+        val viewModel = AdGuardViewModel(
+            repository = repository,
+            tilePreferences = tilePrefs,
+            onTileStateChanged = { tileRefreshCount++ },
+        )
+
+        // Request tile preferences before auto-connect finishes -> lands on Settings once connected
+        viewModel.openTilePreferences()
+        advanceUntilIdle()
+
+        assertEquals(AppScreen.Dashboard, viewModel.uiState.value.screen)
+        assertEquals(MainTab.Settings, viewModel.uiState.value.selectedTab)
+        assertTrue(viewModel.uiState.value.settings.hasLoadedOnce)
+        assertEquals(1, tileRefreshCount)
+
+        // Updating tile tap action persists and notifies tile
+        viewModel.setQuickSettingsTileAction(QuickSettingsTileAction.ToggleOff)
+        assertEquals(QuickSettingsTileAction.ToggleOff, tilePrefs.getTapAction())
+        assertEquals(QuickSettingsTileAction.ToggleOff, viewModel.uiState.value.settings.quickSettingsTileAction)
+        assertEquals(2, tileRefreshCount)
+
+        // Toggling protection and disconnecting also refresh tile
+        viewModel.setProtection(enabled = false, durationMillis = 300_000L)
+        advanceUntilIdle()
+        assertEquals(3, tileRefreshCount)
+
+        viewModel.reportQuickSettingsTileAddResult(TileAddResult.Added)
+        assertEquals(
+            "AdGuard DNS tile added to Quick Settings",
+            viewModel.uiState.value.settings.statusMessage,
+        )
+
+        viewModel.disconnect()
+        assertEquals(4, tileRefreshCount)
+        assertEquals(QuickSettingsTileAction.ToggleOff, viewModel.uiState.value.settings.quickSettingsTileAction)
+    }
+}
+
+private class FakeTilePreferences(
+    private var action: QuickSettingsTileAction = QuickSettingsTileAction.Default,
+) : QuickSettingsTilePreferences {
+    override fun getTapAction(): QuickSettingsTileAction = action
+    override fun setTapAction(action: QuickSettingsTileAction) {
+        this.action = action
     }
 }
 
