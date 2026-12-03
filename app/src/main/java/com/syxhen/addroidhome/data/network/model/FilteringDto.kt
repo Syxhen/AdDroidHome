@@ -135,3 +135,93 @@ data class SetFilteringConfigRequest(
     @SerialName("interval")
     val intervalHours: Int,
 )
+
+/**
+ * Response model for `GET /control/filtering/check_host`.
+ */
+@Serializable
+data class CheckHostResponseDto(
+    @SerialName("reason")
+    val reason: String = "",
+    @SerialName("filter_id")
+    val legacyFilterId: Long? = null,
+    @SerialName("rule")
+    val legacyRule: String? = null,
+    @SerialName("rules")
+    val rules: List<ResultRuleDto> = emptyList(),
+    @SerialName("service_name")
+    val serviceName: String = "",
+    @SerialName("cname")
+    val cname: String = "",
+    @SerialName("ip_addrs")
+    val ipAddrs: List<String> = emptyList(),
+) {
+    val effectiveRules: List<ResultRuleDto>
+        get() = when {
+            rules.isNotEmpty() -> rules
+            !legacyRule.isNullOrBlank() -> listOf(
+                ResultRuleDto(
+                    filterListId = legacyFilterId ?: QueryLogItemDto.FILTER_ID_CUSTOM_RULES,
+                    text = legacyRule,
+                ),
+            )
+            else -> emptyList()
+        }
+
+    val isBlocked: Boolean
+        get() = reason in QueryLogItemDto.BLOCKED_REASONS
+
+    val isWhitelisted: Boolean
+        get() = reason == QueryLogItemDto.REASON_WHITELIST
+
+    val isRewritten: Boolean
+        get() = reason in QueryLogItemDto.REWRITTEN_REASONS
+
+    val verdictLabel: String
+        get() = when (reason) {
+            "NotFilteredNotFound" -> "Allowed"
+            QueryLogItemDto.REASON_WHITELIST -> "Allowed by rule"
+            "NotFilteredError" -> "Filtering error"
+            "FilteredBlackList" -> "Blocked"
+            "FilteredSafeBrowsing" -> "Blocked (Safe Browsing)"
+            "FilteredParental" -> "Blocked (Parental Control)"
+            "FilteredInvalid" -> "Blocked (Invalid)"
+            "FilteredSafeSearch" -> "Rewritten (Safe Search)"
+            "FilteredBlockedService" -> if (serviceName.isNotBlank()) {
+                "Blocked service ($serviceName)"
+            } else {
+                "Blocked service"
+            }
+            "Rewrite" -> "Rewritten (DNS Rewrite)"
+            "RewriteEtcHosts" -> "Rewritten (/etc/hosts)"
+            "RewriteRule" -> "Rewritten by rule"
+            else -> reason.ifBlank { "Allowed" }
+        }
+
+    companion object {
+        /**
+         * Normalizes raw domain or pasted URL input into a clean hostname for `check_host`.
+         */
+        fun normalizeHostInput(rawInput: String): String {
+            val trimmed = rawInput.trim()
+            if (trimmed.isEmpty()) return ""
+
+            val withoutScheme = trimmed
+                .substringAfter("://", missingDelimiterValue = trimmed)
+                .substringBefore('/')
+                .substringBefore('?')
+                .substringBefore('#')
+                .substringAfterLast('@')
+
+            val hostOnly = if (withoutScheme.startsWith("[")) {
+                withoutScheme.substringAfter('[').substringBefore(']')
+            } else if (withoutScheme.count { it == ':' } == 1) {
+                withoutScheme.substringBefore(':')
+            } else {
+                withoutScheme
+            }
+
+            return hostOnly.trim().trimEnd('.')
+        }
+    }
+}

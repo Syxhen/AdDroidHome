@@ -3,6 +3,7 @@ package com.syxhen.addroidhome.data.network.api
 import com.syxhen.addroidhome.data.network.model.AddFilterUrlRequest
 import com.syxhen.addroidhome.data.network.model.BlockedServicesAllDto
 import com.syxhen.addroidhome.data.network.model.BlockedServicesScheduleDto
+import com.syxhen.addroidhome.data.network.model.CheckHostResponseDto
 import com.syxhen.addroidhome.data.network.model.EnabledStatusDto
 import com.syxhen.addroidhome.data.network.model.FilterStatusDto
 import com.syxhen.addroidhome.data.network.model.QueryLogResponseDto
@@ -135,6 +136,17 @@ interface AdGuardHomeApi {
     suspend fun setFilteringRules(
         @Body request: SetFilteringRulesRequest,
     )
+
+    /**
+     * Checks how AdGuard Home's current filters, allowlists, custom rules, rewrites,
+     * and blocked services evaluate a given domain.
+     */
+    @GET("control/filtering/check_host")
+    suspend fun checkHost(
+        @Query("name") name: String,
+        @Query("client") client: String? = null,
+        @Query("qtype") qtype: String? = null,
+    ): CheckHostResponseDto
 
     /**
      * Retrieves the catalog of all blockable services and their groups.

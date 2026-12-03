@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Check Host:**
+  - Test any domain or pasted URL directly in **Filters** (`GET /control/filtering/check_host`) to see whether it is blocked, allowed, or rewritten.
+  - Displays the verdict badge, matched rules with resolved blocklist, allowlist, or custom rule names, plus CNAME and IP answers when rewritten.
 - **Quick Settings Tile:**
   - Toggle or pause AdGuard Home DNS protection directly from Android's Quick Settings shade (`AdGuard DNS`), showing live protection status, pause countdown, and active server label.
   - Configurable tap action in **Settings → Quick Settings Tile** (`Pause 5 min`, `Pause 15 min`, `Pause 1 hour`, or `Toggle off`) with one-tap tile addition on Android 13+ (`StatusBarManager.requestAddTileService`), lock-screen unlock gating, and long-press deep-linking into Settings.

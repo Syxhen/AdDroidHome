@@ -7,6 +7,7 @@ import com.syxhen.addroidhome.data.network.model.AddFilterUrlRequest
 import com.syxhen.addroidhome.data.network.model.BlockedServiceDto
 import com.syxhen.addroidhome.data.network.model.BlockedServicesAllDto
 import com.syxhen.addroidhome.data.network.model.BlockedServicesScheduleDto
+import com.syxhen.addroidhome.data.network.model.CheckHostResponseDto
 import com.syxhen.addroidhome.data.network.model.DnsQuestionDto
 import com.syxhen.addroidhome.data.network.model.EnabledStatusDto
 import com.syxhen.addroidhome.data.network.model.FilterListDto
@@ -17,6 +18,7 @@ import com.syxhen.addroidhome.data.network.model.QueryLogResponseDto
 import com.syxhen.addroidhome.data.network.model.RefreshFiltersRequest
 import com.syxhen.addroidhome.data.network.model.RefreshFiltersResponse
 import com.syxhen.addroidhome.data.network.model.RemoveFilterUrlRequest
+import com.syxhen.addroidhome.data.network.model.ResultRuleDto
 import com.syxhen.addroidhome.data.network.model.RewriteDeleteRequest
 import com.syxhen.addroidhome.data.network.model.RewriteEntryDto
 import com.syxhen.addroidhome.data.network.model.RewriteUpdateRequest
@@ -378,6 +380,25 @@ class DefaultAdGuardRepositoryTest {
         assertTrue(fakeApi.queryLogCleared)
         assertTrue(fakeApi.statsReset)
     }
+
+    @Test
+    fun `checkHost normalizes URL input and rejects blank domain`() = runTest {
+        val fakeApi = FakeAdGuardHomeApi(
+            checkHostResponse = CheckHostResponseDto(
+                reason = "FilteredBlackList",
+                rules = listOf(ResultRuleDto(filterListId = 1L, text = "||ads.example.com^")),
+            ),
+        )
+        val repository = DefaultAdGuardRepository(FakeServerConfigStorage()) { fakeApi }
+        repository.connectAndLoadDashboard(ServerConfig(baseUrl = "https://adguard.home.local"))
+
+        assertTrue(repository.checkHost("   ").isFailure)
+
+        val response = repository.checkHost("https://ads.example.com/banner?id=1").getOrThrow()
+        assertEquals("ads.example.com", fakeApi.lastCheckedHost)
+        assertTrue(response.isBlocked)
+        assertEquals("||ads.example.com^", response.effectiveRules.first().text)
+    }
 }
 
 private class FakeServerConfigStorage(
@@ -418,6 +439,7 @@ private class FakeAdGuardHomeApi(
     initialWhitelistFilters: List<FilterListDto> = emptyList(),
     initialBlockedServicesSchedule: BlockedServicesScheduleDto = BlockedServicesScheduleDto(),
     initialRewrites: List<RewriteEntryDto> = emptyList(),
+    private val checkHostResponse: CheckHostResponseDto = CheckHostResponseDto(reason = "NotFilteredNotFound"),
     private val rewriteSettingsNotFound: Boolean = false,
     private val failWith: Throwable? = null,
 ) : AdGuardHomeApi {
@@ -449,6 +471,7 @@ private class FakeAdGuardHomeApi(
     var lastQueryLogReasons: List<String>? = null
     var lastQueryLogResponseStatus: String? = null
     var savedUserRules: List<String> = initialUserRules
+    var lastCheckedHost: String? = null
     private var blockedServicesSchedule: BlockedServicesScheduleDto = initialBlockedServicesSchedule
     var lastBlockedServicesUpdate: BlockedServicesScheduleDto? = null
 
@@ -557,6 +580,16 @@ private class FakeAdGuardHomeApi(
     override suspend fun setFilteringRules(request: SetFilteringRulesRequest) {
         failWith?.let { throw it }
         savedUserRules = request.rules
+    }
+
+    override suspend fun checkHost(
+        name: String,
+        client: String?,
+        qtype: String?,
+    ): CheckHostResponseDto {
+        failWith?.let { throw it }
+        lastCheckedHost = name
+        return checkHostResponse
     }
 
     override suspend fun getAllBlockedServices(): BlockedServicesAllDto {

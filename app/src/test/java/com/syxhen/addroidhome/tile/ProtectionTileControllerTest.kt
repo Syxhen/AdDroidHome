@@ -6,6 +6,7 @@ import com.syxhen.addroidhome.data.network.api.AdGuardHomeApi
 import com.syxhen.addroidhome.data.network.model.AddFilterUrlRequest
 import com.syxhen.addroidhome.data.network.model.BlockedServicesAllDto
 import com.syxhen.addroidhome.data.network.model.BlockedServicesScheduleDto
+import com.syxhen.addroidhome.data.network.model.CheckHostResponseDto
 import com.syxhen.addroidhome.data.network.model.EnabledStatusDto
 import com.syxhen.addroidhome.data.network.model.FilterStatusDto
 import com.syxhen.addroidhome.data.network.model.QueryLogResponseDto
@@ -251,6 +252,7 @@ private class StubTileApi(
     override suspend fun removeFilterUrl(request: RemoveFilterUrlRequest): ResponseBody = error("Unused")
     override suspend fun refreshFilters(request: RefreshFiltersRequest): RefreshFiltersResponse = error("Unused")
     override suspend fun setFilteringRules(request: SetFilteringRulesRequest) = error("Unused")
+    override suspend fun checkHost(name: String, client: String?, qtype: String?): CheckHostResponseDto = error("Unused")
     override suspend fun getAllBlockedServices(): BlockedServicesAllDto = error("Unused")
     override suspend fun getBlockedServices(): BlockedServicesScheduleDto = error("Unused")
     override suspend fun updateBlockedServices(request: BlockedServicesScheduleDto) = error("Unused")

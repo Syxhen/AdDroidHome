@@ -4,6 +4,7 @@ import com.syxhen.addroidhome.data.model.DashboardSnapshot
 import com.syxhen.addroidhome.data.model.ServerConfig
 import com.syxhen.addroidhome.data.network.model.BlockedServiceDto
 import com.syxhen.addroidhome.data.network.model.BlockedServicesScheduleDto
+import com.syxhen.addroidhome.data.network.model.CheckHostResponseDto
 import com.syxhen.addroidhome.data.network.model.FilterStatusDto
 import com.syxhen.addroidhome.data.network.model.QueryLogFilter
 import com.syxhen.addroidhome.data.network.model.QueryLogItemDto
@@ -97,6 +98,11 @@ data class QueryLogUiState(
     val errorMessage: String? = null,
 )
 
+data class CheckHostUiResult(
+    val domain: String,
+    val response: CheckHostResponseDto,
+)
+
 data class FiltersUiState(
     val status: FilterStatusDto? = null,
     val selectedSection: FiltersSection = FiltersSection.Blocklists,
@@ -109,6 +115,10 @@ data class FiltersUiState(
     val isAddingFilter: Boolean = false,
     val customRulesDraft: String = "",
     val isSavingCustomRules: Boolean = false,
+    val checkHostInput: String = "",
+    val isCheckingHost: Boolean = false,
+    val checkHostResult: CheckHostUiResult? = null,
+    val checkHostError: String? = null,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
 ) {
@@ -124,6 +134,20 @@ data class FiltersUiState(
             val trimmed = line.trim()
             trimmed.isNotEmpty() && !trimmed.startsWith("!") && !trimmed.startsWith("#")
         }
+
+    fun resolveFilterListName(filterListId: Long): String {
+        if (filterListId == QueryLogItemDto.FILTER_ID_CUSTOM_RULES) {
+            return "Custom filtering rules"
+        }
+        status?.filters?.firstOrNull { it.id == filterListId }?.let { filter ->
+            return filter.name.ifBlank { filter.url }
+        }
+        status?.whitelistFilters?.firstOrNull { it.id == filterListId }?.let { filter ->
+            val label = filter.name.ifBlank { filter.url }
+            return "$label (Allowlist)"
+        }
+        return "Filter #$filterListId"
+    }
 }
 
 data class BlockedServicesUiState(

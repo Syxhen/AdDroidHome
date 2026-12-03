@@ -5,12 +5,14 @@ import com.syxhen.addroidhome.data.model.ServerConfig
 import com.syxhen.addroidhome.data.model.ServerProfilesSnapshot
 import com.syxhen.addroidhome.data.network.model.BlockedServiceDto
 import com.syxhen.addroidhome.data.network.model.BlockedServicesScheduleDto
+import com.syxhen.addroidhome.data.network.model.CheckHostResponseDto
 import com.syxhen.addroidhome.data.network.model.DnsQuestionDto
 import com.syxhen.addroidhome.data.network.model.FilterListDto
 import com.syxhen.addroidhome.data.network.model.FilterStatusDto
 import com.syxhen.addroidhome.data.network.model.QueryLogFilter
 import com.syxhen.addroidhome.data.network.model.QueryLogItemDto
 import com.syxhen.addroidhome.data.network.model.QueryLogResponseDto
+import com.syxhen.addroidhome.data.network.model.ResultRuleDto
 import com.syxhen.addroidhome.data.network.model.RewriteEntryDto
 import com.syxhen.addroidhome.data.network.model.SafeSearchConfigDto
 import com.syxhen.addroidhome.data.network.model.SafeSearchEngine
@@ -545,6 +547,60 @@ class AdGuardViewModelTest {
         assertEquals(4, tileRefreshCount)
         assertEquals(QuickSettingsTileAction.ToggleOff, viewModel.uiState.value.settings.quickSettingsTileAction)
     }
+
+    @Test
+    fun `checkHost tests domain, resolves filter list name, handles errors, and clears state`() = runTest {
+        val repository = FakeAdGuardRepository(
+            savedConfig = ServerConfig("https://adguard.home.local", "admin", "pw"),
+        )
+        repository.checkHostResult = Result.success(
+            CheckHostResponseDto(
+                reason = "FilteredBlackList",
+                rules = listOf(ResultRuleDto(filterListId = 1L, text = "||doubleclick.net^")),
+            ),
+        )
+        val viewModel = AdGuardViewModel(repository)
+        advanceUntilIdle()
+
+        viewModel.onSelectTab(MainTab.Filters)
+        advanceUntilIdle()
+
+        // Blank input sets validation error without calling repository
+        viewModel.onCheckHostInputChange("   ")
+        viewModel.checkHost()
+        assertEquals("Enter a domain name to test.", viewModel.uiState.value.filters.checkHostError)
+        assertNull(repository.lastCheckedHost)
+
+        // Pasted URL is normalized and resolved against loaded blocklists
+        viewModel.onCheckHostInputChange("https://doubleclick.net/ads")
+        viewModel.checkHost()
+        advanceUntilIdle()
+
+        val result = viewModel.uiState.value.filters.checkHostResult
+        assertEquals("doubleclick.net", repository.lastCheckedHost)
+        assertEquals("doubleclick.net", result?.domain)
+        assertTrue(result?.response?.isBlocked == true)
+        assertEquals(
+            "AdGuard DNS filter",
+            viewModel.uiState.value.filters.resolveFilterListName(1L),
+        )
+        assertEquals(
+            "Custom filtering rules",
+            viewModel.uiState.value.filters.resolveFilterListName(0L),
+        )
+
+        // Failure surfaces error cleanly
+        repository.checkHostResult = Result.failure(IllegalStateException("Server unreachable"))
+        viewModel.checkHost()
+        advanceUntilIdle()
+        assertEquals("Server unreachable", viewModel.uiState.value.filters.checkHostError)
+
+        // Clear resets input, result, and error
+        viewModel.clearCheckHost()
+        assertEquals("", viewModel.uiState.value.filters.checkHostInput)
+        assertNull(viewModel.uiState.value.filters.checkHostResult)
+        assertNull(viewModel.uiState.value.filters.checkHostError)
+    }
 }
 
 private class FakeTilePreferences(
@@ -581,6 +637,10 @@ private class FakeAdGuardRepository(
     var dnsCacheCleared: Boolean = false
     var queryLogCleared: Boolean = false
     var statsReset: Boolean = false
+    var lastCheckedHost: String? = null
+    var checkHostResult: Result<CheckHostResponseDto> = Result.success(
+        CheckHostResponseDto(reason = "NotFilteredNotFound"),
+    )
 
     private var settingsSnapshot = SettingsSnapshot(
         safeBrowsingEnabled = false,
@@ -781,6 +841,15 @@ private class FakeAdGuardRepository(
     override suspend fun setCustomRules(rules: List<String>): Result<FilterStatusDto> {
         filterStatus = filterStatus.copy(userRules = rules)
         return Result.success(filterStatus)
+    }
+
+    override suspend fun checkHost(
+        name: String,
+        client: String?,
+        qtype: String?,
+    ): Result<CheckHostResponseDto> {
+        lastCheckedHost = name
+        return checkHostResult
     }
 
     override suspend fun getBlockedServicesSnapshot(): Result<BlockedServicesSnapshot> =
