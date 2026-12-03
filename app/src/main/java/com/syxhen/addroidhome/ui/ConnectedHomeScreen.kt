@@ -151,6 +151,9 @@ fun ConnectedHomeScreen(
     onDeleteProfile: (String) -> Unit = {},
     onSelectQuickSettingsTileAction: (QuickSettingsTileAction) -> Unit = {},
     onAddQuickSettingsTile: () -> Unit = {},
+    onCheckHostInputChange: (String) -> Unit = {},
+    onCheckHostSubmit: () -> Unit = {},
+    onClearCheckHost: () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var showServerSwitcher by remember { mutableStateOf(false) }
@@ -379,6 +382,9 @@ fun ConnectedHomeScreen(
                 onCustomRulesDraftChange = onCustomRulesDraftChange,
                 onDiscardCustomRules = onDiscardCustomRules,
                 onSaveCustomRules = onSaveCustomRules,
+                onCheckHostInputChange = onCheckHostInputChange,
+                onCheckHostSubmit = onCheckHostSubmit,
+                onClearCheckHost = onClearCheckHost,
                 modifier = Modifier.padding(innerPadding),
             )
 

@@ -1,5 +1,6 @@
 package com.syxhen.addroidhome.data.network
 
+import com.syxhen.addroidhome.data.network.model.CheckHostResponseDto
 import com.syxhen.addroidhome.data.network.model.FilterStatusDto
 import com.syxhen.addroidhome.data.network.model.QueryLogResponseDto
 import com.syxhen.addroidhome.data.network.model.ServerStatusDto
@@ -351,5 +352,59 @@ class AdGuardModelsSerializationTest {
         )
         assertTrue(updateJson.contains("\"target\""))
         assertTrue(updateJson.contains("\"update\""))
+    }
+
+    @Test
+    fun `decodes check_host responses (modern rules, legacy rule, rewrite) and normalizes host input`() {
+        val modernBlocked = json.decodeFromString<CheckHostResponseDto>(
+            """
+            {
+              "reason": "FilteredBlackList",
+              "rules": [
+                { "filter_list_id": 1, "text": "||doubleclick.net^" }
+              ]
+            }
+            """.trimIndent(),
+        )
+        assertTrue(modernBlocked.isBlocked)
+        assertFalse(modernBlocked.isWhitelisted)
+        assertEquals("Blocked", modernBlocked.verdictLabel)
+        assertEquals(1, modernBlocked.effectiveRules.size)
+        assertEquals(1L, modernBlocked.effectiveRules.first().filterListId)
+        assertEquals("||doubleclick.net^", modernBlocked.effectiveRules.first().text)
+
+        val legacyWhitelisted = json.decodeFromString<CheckHostResponseDto>(
+            """
+            {
+              "reason": "NotFilteredWhiteList",
+              "filter_id": 0,
+              "rule": "@@||trusted.example.com^"
+            }
+            """.trimIndent(),
+        )
+        assertFalse(legacyWhitelisted.isBlocked)
+        assertTrue(legacyWhitelisted.isWhitelisted)
+        assertEquals("Allowed by rule", legacyWhitelisted.verdictLabel)
+        assertEquals(1, legacyWhitelisted.effectiveRules.size)
+        assertEquals(0L, legacyWhitelisted.effectiveRules.first().filterListId)
+        assertEquals("@@||trusted.example.com^", legacyWhitelisted.effectiveRules.first().text)
+
+        val rewritten = json.decodeFromString<CheckHostResponseDto>(
+            """
+            {
+              "reason": "Rewrite",
+              "cname": "alias.home.lan",
+              "ip_addrs": ["192.168.1.50"]
+            }
+            """.trimIndent(),
+        )
+        assertTrue(rewritten.isRewritten)
+        assertEquals("Rewritten (DNS Rewrite)", rewritten.verdictLabel)
+        assertEquals("alias.home.lan", rewritten.cname)
+        assertEquals(listOf("192.168.1.50"), rewritten.ipAddrs)
+
+        assertEquals("doubleclick.net", CheckHostResponseDto.normalizeHostInput("  https://doubleclick.net:443/ads?x=1  "))
+        assertEquals("example.org", CheckHostResponseDto.normalizeHostInput("example.org."))
+        assertEquals("", CheckHostResponseDto.normalizeHostInput("   "))
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -54,15 +56,22 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.syxhen.addroidhome.data.network.model.CheckHostResponseDto
 import com.syxhen.addroidhome.data.network.model.FilterListDto
 import com.syxhen.addroidhome.data.network.model.FilterStatusDto
+import com.syxhen.addroidhome.data.network.model.ResultRuleDto
+import com.syxhen.addroidhome.ui.CheckHostUiResult
 import com.syxhen.addroidhome.ui.FiltersSection
 import com.syxhen.addroidhome.ui.FiltersUiState
 import com.syxhen.addroidhome.ui.icons.add
+import com.syxhen.addroidhome.ui.icons.block
+import com.syxhen.addroidhome.ui.icons.check_circle
+import com.syxhen.addroidhome.ui.icons.close
 import com.syxhen.addroidhome.ui.icons.delete
 import com.syxhen.addroidhome.ui.icons.filter_list
 import com.syxhen.addroidhome.ui.icons.refresh
 import com.syxhen.addroidhome.ui.icons.save
+import com.syxhen.addroidhome.ui.icons.search
 import com.syxhen.addroidhome.ui.theme.AdDroidHomeTheme
 import java.text.NumberFormat
 import java.time.OffsetDateTime
@@ -87,6 +96,9 @@ fun FiltersContent(
     onDiscardCustomRules: () -> Unit,
     onSaveCustomRules: () -> Unit,
     modifier: Modifier = Modifier,
+    onCheckHostInputChange: (String) -> Unit = {},
+    onCheckHostSubmit: () -> Unit = {},
+    onClearCheckHost: () -> Unit = {},
 ) {
     var addDialogWhitelist by remember { mutableStateOf<Boolean?>(null) }
     var pendingDeleteTarget by remember { mutableStateOf<Pair<FilterListDto, Boolean>?>(null) }
@@ -156,6 +168,19 @@ fun FiltersContent(
                         activeCustomRulesCount = state.activeCustomRulesCount,
                         isUpdatingEnabled = state.isUpdatingFilteringEnabled,
                         onToggleEnabled = onSetFilteringEnabled,
+                    )
+                }
+
+                item(key = "check_host") {
+                    CheckHostCard(
+                        input = state.checkHostInput,
+                        isChecking = state.isCheckingHost,
+                        result = state.checkHostResult,
+                        errorMessage = state.checkHostError,
+                        resolveFilterListName = state::resolveFilterListName,
+                        onInputChange = onCheckHostInputChange,
+                        onSubmit = onCheckHostSubmit,
+                        onClear = onClearCheckHost,
                     )
                 }
 
@@ -346,6 +371,249 @@ private fun FilteringOverviewCard(
                 MetadataPill(
                     text = "$activeCustomRulesCount custom",
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckHostCard(
+    input: String,
+    isChecking: Boolean,
+    result: CheckHostUiResult?,
+    errorMessage: String?,
+    resolveFilterListName: (Long) -> String,
+    onInputChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
+    val hasContentToClear = input.isNotEmpty() || result != null || errorMessage != null
+
+    ElevatedCard(
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Check Host",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Test whether a domain is blocked, allowed, or rewritten by active rules.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .widthIn(max = 580.dp)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = onInputChange,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics {
+                            contentDescription = "Domain or URL to check"
+                        },
+                    enabled = !isChecking,
+                    singleLine = true,
+                    placeholder = { Text("e.g. doubleclick.net") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = search,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    trailingIcon = if (hasContentToClear && !isChecking) {
+                        {
+                            IconButton(onClick = onClear) {
+                                Icon(
+                                    imageVector = close,
+                                    contentDescription = "Clear domain",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Search,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            focusManager.clearFocus()
+                            onSubmit()
+                        },
+                    ),
+                )
+
+                FilledTonalButton(
+                    onClick = {
+                        focusManager.clearFocus()
+                        onSubmit()
+                    },
+                    enabled = !isChecking && input.isNotBlank(),
+                ) {
+                    if (isChecking) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        Text("Check")
+                    }
+                }
+            }
+
+            if (!errorMessage.isNullOrBlank()) {
+                Text(
+                    text = errorMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            if (result != null) {
+                CheckHostResultPanel(
+                    result = result,
+                    resolveFilterListName = resolveFilterListName,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CheckHostResultPanel(
+    result: CheckHostUiResult,
+    resolveFilterListName: (Long) -> String,
+) {
+    val response = result.response
+    val containerColor = when {
+        response.isBlocked -> MaterialTheme.colorScheme.errorContainer
+        response.isWhitelisted || response.isRewritten -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val contentColor = when {
+        response.isBlocked -> MaterialTheme.colorScheme.onErrorContainer
+        response.isWhitelisted || response.isRewritten -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val badgeColor = when {
+        response.isBlocked -> MaterialTheme.colorScheme.error
+        response.isWhitelisted || response.isRewritten -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    }
+    val badgeTextColor = when {
+        response.isBlocked -> MaterialTheme.colorScheme.onError
+        response.isWhitelisted || response.isRewritten -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.onSecondaryContainer
+    }
+    val statusIcon = if (response.isBlocked) block else check_circle
+    val matchedRules = response.effectiveRules
+
+    Surface(
+        color = containerColor,
+        contentColor = contentColor,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = statusIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = result.domain,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Surface(
+                    color = badgeColor,
+                    contentColor = badgeTextColor,
+                    shape = RoundedCornerShape(8.dp),
+                ) {
+                    Text(
+                        text = response.verdictLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            if (matchedRules.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    matchedRules.forEach { rule ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = resolveFilterListName(rule.filterListId),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = rule.text,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
+                    }
+                }
+            } else if (!response.isBlocked && !response.isRewritten) {
+                Text(
+                    text = "No matching blocklist, allowlist, or custom rules.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentColor.copy(alpha = 0.85f),
+                )
+            }
+
+            if (response.cname.isNotBlank() || response.ipAddrs.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (response.cname.isNotBlank()) {
+                        MetadataPill(text = "CNAME: ${response.cname}")
+                    }
+                    if (response.ipAddrs.isNotEmpty()) {
+                        MetadataPill(text = "IP: ${response.ipAddrs.joinToString(", ")}")
+                    }
+                }
             }
         }
     }
@@ -927,6 +1195,19 @@ private fun FiltersScreenLightPreview() {
                     selectedSection = FiltersSection.Blocklists,
                     hasLoadedOnce = true,
                     customRulesDraft = PreviewFilterStatus.userRules.joinToString("\n"),
+                    checkHostInput = "doubleclick.net",
+                    checkHostResult = CheckHostUiResult(
+                        domain = "doubleclick.net",
+                        response = CheckHostResponseDto(
+                            reason = "FilteredBlackList",
+                            rules = listOf(
+                                ResultRuleDto(
+                                    filterListId = 1L,
+                                    text = "||doubleclick.net^",
+                                ),
+                            ),
+                        ),
+                    ),
                 ),
                 onSelectSection = {},
                 onRefreshStatus = {},

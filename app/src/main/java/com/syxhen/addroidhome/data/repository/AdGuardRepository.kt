@@ -10,6 +10,7 @@ import com.syxhen.addroidhome.data.network.api.AdGuardHomeApi
 import com.syxhen.addroidhome.data.network.model.AddFilterUrlRequest
 import com.syxhen.addroidhome.data.network.model.BlockedServiceDto
 import com.syxhen.addroidhome.data.network.model.BlockedServicesScheduleDto
+import com.syxhen.addroidhome.data.network.model.CheckHostResponseDto
 import com.syxhen.addroidhome.data.network.model.EnabledStatusDto
 import com.syxhen.addroidhome.data.network.model.FilterListDto
 import com.syxhen.addroidhome.data.network.model.FilterStatusDto
@@ -108,6 +109,12 @@ interface AdGuardRepository {
     suspend fun refreshFilterLists(whitelist: Boolean): Result<FilterRefreshResult>
 
     suspend fun setCustomRules(rules: List<String>): Result<FilterStatusDto>
+
+    suspend fun checkHost(
+        name: String,
+        client: String? = null,
+        qtype: String? = null,
+    ): Result<CheckHostResponseDto>
 
     suspend fun getBlockedServicesSnapshot(): Result<BlockedServicesSnapshot>
 
@@ -413,6 +420,25 @@ class DefaultAdGuardRepository(
         return executeApiCall {
             api.setFilteringRules(SetFilteringRulesRequest(rules = rules))
             api.getFilteringStatus()
+        }
+    }
+
+    override suspend fun checkHost(
+        name: String,
+        client: String?,
+        qtype: String?,
+    ): Result<CheckHostResponseDto> {
+        val api = activeApi ?: return Result.failure(IllegalStateException("Not connected to an AdGuard Home server."))
+        val normalizedHost = CheckHostResponseDto.normalizeHostInput(name)
+        if (normalizedHost.isBlank()) {
+            return Result.failure(IllegalArgumentException("Enter a domain name to check."))
+        }
+        return executeApiCall {
+            api.checkHost(
+                name = normalizedHost,
+                client = client?.trim()?.takeIf { it.isNotBlank() },
+                qtype = qtype?.trim()?.takeIf { it.isNotBlank() },
+            )
         }
     }
 

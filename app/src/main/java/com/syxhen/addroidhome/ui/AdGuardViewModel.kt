@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.syxhen.addroidhome.data.model.ServerConfig
+import com.syxhen.addroidhome.data.network.model.CheckHostResponseDto
 import com.syxhen.addroidhome.data.network.model.FilterListDto
 import com.syxhen.addroidhome.data.network.model.FilterStatusDto
 import com.syxhen.addroidhome.data.network.model.QueryLogFilter
@@ -52,6 +53,7 @@ class AdGuardViewModel(
     private var queryLogLoadJob: Job? = null
     private var queryLogSearchDebounceJob: Job? = null
     private var filtersLoadJob: Job? = null
+    private var checkHostJob: Job? = null
     private var blockedServicesLoadJob: Job? = null
     private var settingsLoadJob: Job? = null
 
@@ -808,6 +810,87 @@ class AdGuardViewModel(
         _uiState.update { state ->
             state.copy(
                 filters = state.filters.copy(selectedSection = section),
+            )
+        }
+    }
+
+    fun onCheckHostInputChange(value: String) {
+        _uiState.update { state ->
+            state.copy(
+                filters = state.filters.copy(
+                    checkHostInput = value,
+                    checkHostError = null,
+                    checkHostResult = if (value.isBlank()) null else state.filters.checkHostResult,
+                ),
+            )
+        }
+    }
+
+    fun checkHost() {
+        val normalized = CheckHostResponseDto.normalizeHostInput(_uiState.value.filters.checkHostInput)
+        if (normalized.isEmpty()) {
+            checkHostJob?.cancel()
+            _uiState.update { state ->
+                state.copy(
+                    filters = state.filters.copy(
+                        isCheckingHost = false,
+                        checkHostResult = null,
+                        checkHostError = "Enter a domain name to test.",
+                    ),
+                )
+            }
+            return
+        }
+
+        checkHostJob?.cancel()
+        _uiState.update { state ->
+            state.copy(
+                filters = state.filters.copy(
+                    isCheckingHost = true,
+                    checkHostError = null,
+                ),
+            )
+        }
+
+        checkHostJob = viewModelScope.launch {
+            repository.checkHost(name = normalized)
+                .onSuccess { response ->
+                    _uiState.update { state ->
+                        state.copy(
+                            filters = state.filters.copy(
+                                isCheckingHost = false,
+                                checkHostResult = CheckHostUiResult(
+                                    domain = normalized,
+                                    response = response,
+                                ),
+                                checkHostError = null,
+                            ),
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update { state ->
+                        state.copy(
+                            filters = state.filters.copy(
+                                isCheckingHost = false,
+                                checkHostError = error.message ?: "Unable to check host.",
+                            ),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun clearCheckHost() {
+        checkHostJob?.cancel()
+        _uiState.update { state ->
+            state.copy(
+                filters = state.filters.copy(
+                    checkHostInput = "",
+                    isCheckingHost = false,
+                    checkHostResult = null,
+                    checkHostError = null,
+                ),
             )
         }
     }
@@ -1926,6 +2009,7 @@ class AdGuardViewModel(
         queryLogLoadJob?.cancel()
         queryLogSearchDebounceJob?.cancel()
         filtersLoadJob?.cancel()
+        checkHostJob?.cancel()
         blockedServicesLoadJob?.cancel()
         settingsLoadJob?.cancel()
     }
