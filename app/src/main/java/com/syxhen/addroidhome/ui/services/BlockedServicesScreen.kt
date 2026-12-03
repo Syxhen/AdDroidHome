@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,20 +17,23 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -63,7 +65,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BlockedServicesContent(
     state: BlockedServicesUiState,
@@ -190,7 +191,7 @@ fun BlockedServicesContent(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        CircularProgressIndicator()
+                        CircularWavyProgressIndicator()
                         Text(
                             text = "Loading blockable services...",
                             style = MaterialTheme.typography.bodyMedium,
@@ -228,7 +229,7 @@ fun BlockedServicesContent(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                 ) {
                     item(key = "services_summary") {
                         ServicesSummarySection(
@@ -236,6 +237,7 @@ fun BlockedServicesContent(
                             blockedCount = state.blockedCount,
                             visibleCount = filteredServices.size,
                             schedule = state.currentSchedule,
+                            modifier = Modifier.padding(bottom = 10.dp),
                         )
                     }
 
@@ -263,14 +265,16 @@ fun BlockedServicesContent(
                             }
                         }
                     } else {
-                        items(
+                        itemsIndexed(
                             items = filteredServices,
-                            key = { it.id },
-                        ) { service ->
+                            key = { _, it -> it.id },
+                        ) { index, service ->
                             val isBlocked = service.id in state.selectedIds
                             val isChanged = isBlocked != (service.id in state.savedIds)
-                            BlockedServiceCard(
+                            BlockedServiceItem(
                                 service = service,
+                                index = index,
+                                totalCount = filteredServices.size,
                                 isBlocked = isBlocked,
                                 isChanged = isChanged,
                                 enabled = !state.isSaving,
@@ -299,9 +303,10 @@ private fun ServicesSummarySection(
     blockedCount: Int,
     visibleCount: Int,
     schedule: BlockedServicesScheduleDto?,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
@@ -338,7 +343,7 @@ private fun ServicesSummarySection(
                             append("Pause schedule active ($days ")
                             append(if (days == 1) "day" else "days")
                             schedule.scheduleTimeZone?.let { append(" · $it") }
-                            append(") — preserved on save")
+                            append("), preserved on save")
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -349,25 +354,34 @@ private fun ServicesSummarySection(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BlockedServiceCard(
+private fun BlockedServiceItem(
     service: BlockedServiceDto,
+    index: Int,
+    totalCount: Int,
     isBlocked: Boolean,
     isChanged: Boolean,
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
 ) {
-    ElevatedCard(
+    val subtitle = buildString {
+        if (service.groupId.isNotBlank()) {
+            append(formatServiceGroupLabel(service.groupId))
+        }
+        if (service.rules.isNotEmpty()) {
+            if (isNotEmpty()) append(" · ")
+            append("${service.rules.size} rules")
+        }
+    }
+
+    SegmentedListItem(
+        shapes = ListItemDefaults.segmentedShapes(
+            index = index,
+            count = totalCount,
+        ),
+        colors = ListItemDefaults.segmentedColors(),
         modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        leadingContent = {
             Surface(
                 color = if (isBlocked) {
                     MaterialTheme.colorScheme.errorContainer
@@ -390,32 +404,13 @@ private fun BlockedServiceCard(
                     )
                 }
             }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = service.displayName,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
+        },
+        supportingContent = if (subtitle.isNotBlank() || isChanged) {
+            {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    val subtitle = buildString {
-                        if (service.groupId.isNotBlank()) {
-                            append(formatServiceGroupLabel(service.groupId))
-                        }
-                        if (service.rules.isNotEmpty()) {
-                            if (isNotEmpty()) append(" · ")
-                            append("${service.rules.size} rules")
-                        }
-                    }
                     if (subtitle.isNotBlank()) {
                         Text(
                             text = subtitle,
@@ -439,7 +434,10 @@ private fun BlockedServiceCard(
                     }
                 }
             }
-
+        } else {
+            null
+        },
+        trailingContent = {
             Switch(
                 checked = isBlocked,
                 onCheckedChange = onToggle,
@@ -448,11 +446,18 @@ private fun BlockedServiceCard(
                     contentDescription = "Block ${service.displayName}"
                 },
             )
-        }
+        },
+    ) {
+        Text(
+            text = service.displayName,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UnsavedServicesBar(
     pendingChangeCount: Int,
@@ -587,7 +592,6 @@ private val PreviewSchedule = BlockedServicesScheduleDto(
     ),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true)
 @Composable
 private fun BlockedServicesLightPreview() {
@@ -617,7 +621,6 @@ private fun BlockedServicesLightPreview() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true)
 @Composable
 private fun BlockedServicesDarkPreview() {

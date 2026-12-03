@@ -1,6 +1,5 @@
 package com.syxhen.addroidhome.ui.querylog
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,8 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,22 +23,25 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButtonSize
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +64,7 @@ import com.syxhen.addroidhome.data.network.model.QueryLogFilter
 import com.syxhen.addroidhome.data.network.model.QueryLogItemDto
 import com.syxhen.addroidhome.data.network.model.ResultRuleDto
 import com.syxhen.addroidhome.ui.QueryLogUiState
+import com.syxhen.addroidhome.ui.components.ConnectedToggleButtonGroup
 import com.syxhen.addroidhome.ui.icons.block
 import com.syxhen.addroidhome.ui.icons.check_circle
 import com.syxhen.addroidhome.ui.icons.close
@@ -76,7 +77,6 @@ import java.time.format.DateTimeFormatter
 private val TimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
 private val FullDateTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QueryLogContent(
     state: QueryLogUiState,
@@ -126,21 +126,15 @@ fun QueryLogContent(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         )
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp),
-        ) {
-            items(QueryLogFilter.entries) { filter ->
-                FilterChip(
-                    selected = state.selectedFilter == filter,
-                    onClick = { onFilterSelected(filter) },
-                    label = { Text(filter.label) },
-                )
-            }
-        }
+        ConnectedToggleButtonGroup(
+            options = QueryLogFilter.entries,
+            selectedOption = state.selectedFilter,
+            onOptionSelected = onFilterSelected,
+            label = { it.label },
+            buttonSize = ToggleButtonSize.ExtraSmall,
+            horizontalContentPadding = PaddingValues(horizontal = 16.dp),
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
 
         PullToRefreshBox(
             isRefreshing = state.isLoading,
@@ -155,7 +149,7 @@ fun QueryLogContent(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator()
+                        CircularWavyProgressIndicator()
                     }
                 }
 
@@ -191,14 +185,16 @@ fun QueryLogContent(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                     ) {
                         itemsIndexed(
                             items = state.items,
                             key = { index, item -> "${item.time}_${item.displayDomain}_${item.client}_$index" },
-                        ) { _, item ->
-                            QueryLogRowCard(
+                        ) { index, item ->
+                            QueryLogRowItem(
                                 item = item,
+                                index = index,
+                                totalCount = state.items.size,
                                 onClick = { selectedItem = item },
                             )
                         }
@@ -212,7 +208,7 @@ fun QueryLogContent(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (state.isLoadingMore) {
-                                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                        CircularWavyProgressIndicator(modifier = Modifier.size(32.dp))
                                     } else {
                                         OutlinedButton(onClick = onLoadMore) {
                                             Text("Load older queries")
@@ -246,38 +242,60 @@ fun QueryLogContent(
 }
 
 @Composable
-private fun QueryLogRowCard(
+private fun QueryLogRowItem(
     item: QueryLogItemDto,
+    index: Int,
+    totalCount: Int,
     onClick: () -> Unit,
 ) {
     val badgeColors = statusColorsFor(item)
     val shortTime = remember(item.time) { formatShortTime(item.time) }
+    val clientSummary = buildString {
+        append(item.clientDisplayName.ifBlank { "Unknown client" })
+        if (item.question.type.isNotBlank()) {
+            append(" · ")
+            append(item.question.type)
+        }
+        if (item.cached) {
+            append(" · Cached")
+        }
+    }
+    val timingText = buildString {
+        if (item.formattedElapsedMs.isNotBlank()) {
+            append(item.formattedElapsedMs)
+        }
+        if (shortTime.isNotBlank()) {
+            if (isNotEmpty()) append(" · ")
+            append(shortTime)
+        }
+    }
 
-    ElevatedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = ListItemDefaults.segmentedShapes(index = index, count = totalCount),
+        colors = ListItemDefaults.segmentedColors(),
+        content = {
+            Text(
+                text = item.displayDomain.ifBlank { "(unknown domain)" },
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        supportingContent = {
+            Text(
+                text = clientSummary,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingContent = {
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = item.displayDomain.ifBlank { "(unknown domain)" },
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-
                 Surface(
                     color = badgeColors.first,
                     contentColor = badgeColors.second,
@@ -290,51 +308,16 @@ private fun QueryLogRowCard(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                val clientSummary = buildString {
-                    append(item.clientDisplayName.ifBlank { "Unknown client" })
-                    if (item.question.type.isNotBlank()) {
-                        append(" · ")
-                        append(item.question.type)
-                    }
-                    if (item.cached) {
-                        append(" · Cached")
-                    }
+                if (timingText.isNotBlank()) {
+                    Text(
+                        text = timingText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Text(
-                    text = clientSummary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                val timingText = buildString {
-                    if (item.formattedElapsedMs.isNotBlank()) {
-                        append(item.formattedElapsedMs)
-                    }
-                    if (shortTime.isNotBlank()) {
-                        if (isNotEmpty()) append(" · ")
-                        append(shortTime)
-                    }
-                }
-                Text(
-                    text = timingText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
-        }
-    }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -345,7 +328,10 @@ private fun QueryLogDetailSheet(
     onDismiss: () -> Unit,
     onToggleBlock: (Boolean) -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
     val badgeColors = statusColorsFor(item)
     val shouldBlock = !item.isBlocked
 
@@ -621,7 +607,6 @@ internal fun sampleQueryLogItems(): List<QueryLogItemDto> = listOf(
     ),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Preview(name = "Query Log Light", showBackground = true)
 @Composable
 private fun QueryLogScreenLightPreview() {
@@ -650,7 +635,6 @@ private fun QueryLogScreenLightPreview() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Preview(name = "Query Log Dark", showBackground = true)
 @Composable
 private fun QueryLogScreenDarkPreview() {

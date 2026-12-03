@@ -3,7 +3,6 @@ package com.syxhen.addroidhome.ui.filters
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,20 +21,22 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButtonSize
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -63,6 +63,7 @@ import com.syxhen.addroidhome.data.network.model.ResultRuleDto
 import com.syxhen.addroidhome.ui.CheckHostUiResult
 import com.syxhen.addroidhome.ui.FiltersSection
 import com.syxhen.addroidhome.ui.FiltersUiState
+import com.syxhen.addroidhome.ui.components.ConnectedToggleButtonGroup
 import com.syxhen.addroidhome.ui.icons.add
 import com.syxhen.addroidhome.ui.icons.block
 import com.syxhen.addroidhome.ui.icons.check_circle
@@ -81,7 +82,6 @@ import java.util.Locale
 
 private const val LAST_UPDATED_PATTERN = "MMM d, HH:mm"
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FiltersContent(
     state: FiltersUiState,
@@ -119,7 +119,7 @@ fun FiltersContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    CircularProgressIndicator()
+                    CircularWavyProgressIndicator()
                     Text(
                         text = "Loading DNS filters...",
                         style = MaterialTheme.typography.bodyMedium,
@@ -185,24 +185,19 @@ fun FiltersContent(
                 }
 
                 item(key = "section_selector") {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FiltersSection.entries.forEach { section ->
-                            val label = when (section) {
+                    ConnectedToggleButtonGroup(
+                        options = FiltersSection.entries,
+                        selectedOption = state.selectedSection,
+                        onOptionSelected = onSelectSection,
+                        label = { section ->
+                            when (section) {
                                 FiltersSection.Blocklists -> "Blocklists (${status.filters.size})"
                                 FiltersSection.Allowlists -> "Allowlists (${status.whitelistFilters.size})"
                                 FiltersSection.CustomRules -> "Custom Rules (${state.activeCustomRulesCount})"
                             }
-                            FilterChip(
-                                selected = state.selectedSection == section,
-                                onClick = { onSelectSection(section) },
-                                label = { Text(label) },
-                            )
-                        }
-                    }
+                        },
+                        buttonSize = ToggleButtonSize.Small,
+                    )
                 }
 
                 when (state.selectedSection) {
@@ -239,24 +234,30 @@ fun FiltersContent(
                                 )
                             }
                         } else {
-                            items(
-                                items = activeLists,
-                                key = { "${state.selectedSection.name}_${it.id}_${it.url}" },
-                            ) { filter ->
-                                FilterListCard(
-                                    filter = filter,
-                                    isAllowlist = isAllowlistSection,
-                                    isToggling = state.togglingFilterUrl == filter.url,
-                                    isDeleting = state.deletingFilterUrl == filter.url,
-                                    isBusyGlobally = state.togglingFilterUrl != null ||
-                                        state.deletingFilterUrl != null,
-                                    onToggle = { enabled ->
-                                        onToggleFilterList(filter, isAllowlistSection, enabled)
-                                    },
-                                    onDeleteClick = {
-                                        pendingDeleteTarget = filter to isAllowlistSection
-                                    },
-                                )
+                            item(key = "lists_group_${state.selectedSection.name}") {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                                ) {
+                                    activeLists.forEachIndexed { index, filter ->
+                                        FilterListItem(
+                                            filter = filter,
+                                            index = index,
+                                            totalCount = activeLists.size,
+                                            isAllowlist = isAllowlistSection,
+                                            isToggling = state.togglingFilterUrl == filter.url,
+                                            isDeleting = state.deletingFilterUrl == filter.url,
+                                            isBusyGlobally = state.togglingFilterUrl != null ||
+                                                state.deletingFilterUrl != null,
+                                            onToggle = { enabled ->
+                                                onToggleFilterList(filter, isAllowlistSection, enabled)
+                                            },
+                                            onDeleteClick = {
+                                                pendingDeleteTarget = filter to isAllowlistSection
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -303,7 +304,6 @@ fun FiltersContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FilteringOverviewCard(
     status: FilterStatusDto,
@@ -496,7 +496,6 @@ private fun CheckHostCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CheckHostResultPanel(
     result: CheckHostUiResult,
@@ -619,7 +618,6 @@ private fun CheckHostResultPanel(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FilterListSectionActions(
     isAllowlist: Boolean,
@@ -691,10 +689,11 @@ private fun FilterListSectionActions(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FilterListCard(
+private fun FilterListItem(
     filter: FilterListDto,
+    index: Int,
+    totalCount: Int,
     isAllowlist: Boolean,
     isToggling: Boolean,
     isDeleting: Boolean,
@@ -702,100 +701,91 @@ private fun FilterListCard(
     onToggle: (Boolean) -> Unit,
     onDeleteClick: () -> Unit,
 ) {
-    ElevatedCard(
+    val displayTitle = filter.name.ifBlank { "Unnamed ${if (isAllowlist) "allowlist" else "blocklist"}" }
+    val formattedUpdate = formatLastUpdated(filter.lastUpdated)
+
+    SegmentedListItem(
+        shapes = ListItemDefaults.segmentedShapes(
+            index = index,
+            count = totalCount,
+        ),
+        colors = ListItemDefaults.segmentedColors(),
         modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+        supportingContent = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = filter.url,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        text = filter.name.ifBlank { "Unnamed ${if (isAllowlist) "allowlist" else "blocklist"}" },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = filter.url,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                    MetadataPill(text = "${formatCount(filter.rulesCount)} rules")
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (isToggling || isDeleting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier
-                                .padding(horizontal = 12.dp)
-                                .size(20.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Switch(
-                            checked = filter.enabled,
-                            onCheckedChange = onToggle,
-                            enabled = !isBusyGlobally,
-                            modifier = Modifier.semantics {
-                                contentDescription = "Toggle ${filter.name.ifBlank { filter.url }}"
-                            },
-                        )
+                    if (formattedUpdate != null) {
+                        MetadataPill(text = "Updated $formattedUpdate")
                     }
 
-                    IconButton(
-                        onClick = onDeleteClick,
+                    if (!filter.enabled) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            shape = RoundedCornerShape(8.dp),
+                        ) {
+                            Text(
+                                text = "Disabled",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isToggling || isDeleting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp)
+                            .size(20.dp),
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Switch(
+                        checked = filter.enabled,
+                        onCheckedChange = onToggle,
                         enabled = !isBusyGlobally,
-                    ) {
-                        Icon(
-                            imageVector = delete,
-                            contentDescription = "Remove ${filter.name.ifBlank { "filter list" }}",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                        modifier = Modifier.semantics {
+                            contentDescription = "Toggle ${filter.name.ifBlank { filter.url }}"
+                        },
+                    )
+                }
+
+                IconButton(
+                    onClick = onDeleteClick,
+                    enabled = !isBusyGlobally,
+                ) {
+                    Icon(
+                        imageVector = delete,
+                        contentDescription = "Remove ${filter.name.ifBlank { "filter list" }}",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                MetadataPill(text = "${formatCount(filter.rulesCount)} rules")
-
-                val formattedUpdate = formatLastUpdated(filter.lastUpdated)
-                if (formattedUpdate != null) {
-                    MetadataPill(text = "Updated $formattedUpdate")
-                }
-
-                if (!filter.enabled) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        shape = RoundedCornerShape(8.dp),
-                    ) {
-                        Text(
-                            text = "Disabled",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-            }
-        }
+        },
+    ) {
+        Text(
+            text = displayTitle,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -851,7 +841,6 @@ private fun EmptyFilterListsCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CustomRulesEditorCard(
     draft: String,
@@ -1181,7 +1170,6 @@ private val PreviewFilterStatus = FilterStatusDto(
     ),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true)
 @Composable
 private fun FiltersScreenLightPreview() {
@@ -1225,7 +1213,6 @@ private fun FiltersScreenLightPreview() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Preview(showBackground = true)
 @Composable
 private fun FiltersCustomRulesDarkPreview() {

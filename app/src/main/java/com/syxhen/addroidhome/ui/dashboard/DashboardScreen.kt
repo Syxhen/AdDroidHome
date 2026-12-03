@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,8 +24,6 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -37,6 +34,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButtonSize
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -71,6 +69,7 @@ import com.syxhen.addroidhome.data.network.model.toTopCountEntries
 import com.syxhen.addroidhome.data.network.model.toTopLatencyEntries
 import com.syxhen.addroidhome.ui.DashboardUiState
 import com.syxhen.addroidhome.ui.StatsTimeRange
+import com.syxhen.addroidhome.ui.components.ConnectedToggleButtonGroup
 import com.syxhen.addroidhome.ui.icons.chevron_right
 import com.syxhen.addroidhome.ui.icons.gpp_maybe
 import com.syxhen.addroidhome.ui.icons.logout
@@ -107,7 +106,6 @@ private val QuickPauseOptions = listOf(
     PauseOption("1 hour", 60 * 60_000L),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     state: DashboardUiState,
@@ -183,7 +181,6 @@ fun DashboardScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardContent(
     state: DashboardUiState,
@@ -273,7 +270,6 @@ fun DashboardContent(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatsTimeRangeSelector(
     availableRanges: List<StatsTimeRange>,
@@ -281,7 +277,7 @@ private fun StatsTimeRangeSelector(
     stats: StatsDto,
     onSelectRange: (StatsTimeRange) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -301,19 +297,13 @@ private fun StatsTimeRangeSelector(
             }
         }
 
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            availableRanges.forEach { range ->
-                FilterChip(
-                    selected = selectedRange == range,
-                    onClick = { onSelectRange(range) },
-                    label = { Text(range.label) },
-                )
-            }
-        }
+        ConnectedToggleButtonGroup(
+            options = availableRanges,
+            selectedOption = selectedRange,
+            onOptionSelected = onSelectRange,
+            label = { it.label },
+            buttonSize = ToggleButtonSize.ExtraSmall,
+        )
     }
 }
 
@@ -394,7 +384,6 @@ private fun ProtectionStatusCard(
             }
 
             if (isProtected) {
-                @OptIn(ExperimentalLayoutApi::class)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1003,7 +992,6 @@ private fun LegendDot(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TopListsCard(
     stats: StatsDto,
@@ -1047,19 +1035,14 @@ private fun TopListsCard(
                 )
             }
 
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                TopListTab.entries.forEach { tab ->
-                    FilterChip(
-                        selected = selectedTab == tab,
-                        onClick = { onSelectTab(tab) },
-                        label = { Text(tab.label) },
-                    )
-                }
-            }
+            ConnectedToggleButtonGroup(
+                options = TopListTab.entries,
+                selectedOption = selectedTab,
+                onOptionSelected = onSelectTab,
+                label = { it.label },
+                buttonSize = ToggleButtonSize.Small,
+                fillWidth = true,
+            )
 
             if (entries.isEmpty()) {
                 Text(

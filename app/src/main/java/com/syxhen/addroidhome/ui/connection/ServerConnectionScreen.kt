@@ -1,7 +1,6 @@
 package com.syxhen.addroidhome.ui.connection
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,12 +26,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -362,81 +362,81 @@ private fun SavedServersCard(
     onEditProfile: (String) -> Unit,
     onDeleteProfile: (ServerConfig) -> Unit,
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp),
-        ) {
-            Text(
-                text = "Saved Servers",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-            )
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "Saved Servers",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
 
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+        ) {
             profiles.forEachIndexed { index, profile ->
-                if (index > 0) {
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
+                val detail = buildString {
+                    if (profile.name.isNotBlank()) {
+                        append(profile.displayHost)
+                    } else {
+                        append(profile.baseUrl)
+                    }
+                    if (profile.username.isNotBlank()) {
+                        append(" · ")
+                        append(profile.username)
+                    }
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = enabled) { onSelectProfile(profile.id) }
-                        .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = profile.displayLabel,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        val detail = buildString {
-                            if (profile.name.isNotBlank()) {
-                                append(profile.displayHost)
-                            } else {
-                                append(profile.baseUrl)
-                            }
-                            if (profile.username.isNotBlank()) {
-                                append(" · ")
-                                append(profile.username)
-                            }
-                        }
+
+                SegmentedListItem(
+                    onClick = { onSelectProfile(profile.id) },
+                    shapes = ListItemDefaults.segmentedShapes(
+                        index = index,
+                        count = profiles.size,
+                    ),
+                    colors = ListItemDefaults.segmentedColors(),
+                    enabled = enabled,
+                    modifier = Modifier.fillMaxWidth(),
+                    supportingContent = {
                         Text(
                             text = detail,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                    IconButton(
-                        onClick = { onEditProfile(profile.id) },
-                        enabled = enabled,
-                    ) {
-                        Icon(
-                            imageVector = edit,
-                            contentDescription = "Edit ${profile.displayLabel}",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(
-                        onClick = { onDeleteProfile(profile) },
-                        enabled = enabled,
-                    ) {
-                        Icon(
-                            imageVector = delete,
-                            contentDescription = "Remove ${profile.displayLabel}",
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                    },
+                    trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { onEditProfile(profile.id) },
+                                enabled = enabled,
+                            ) {
+                                Icon(
+                                    imageVector = edit,
+                                    contentDescription = "Edit ${profile.displayLabel}",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(
+                                onClick = { onDeleteProfile(profile) },
+                                enabled = enabled,
+                            ) {
+                                Icon(
+                                    imageVector = delete,
+                                    contentDescription = "Remove ${profile.displayLabel}",
+                                    tint = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    },
+                ) {
+                    Text(
+                        text = profile.displayLabel,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
