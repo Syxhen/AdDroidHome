@@ -31,6 +31,7 @@ import com.syxhen.addroidhome.ui.AdGuardViewModel
 import com.syxhen.addroidhome.ui.AppScreen
 import com.syxhen.addroidhome.ui.ConnectedHomeScreen
 import com.syxhen.addroidhome.ui.connection.ServerConnectionScreen
+import com.syxhen.addroidhome.ui.connection.SessionRestoreScreen
 import com.syxhen.addroidhome.ui.theme.AdDroidHomeTheme
 import java.net.URI
 
@@ -118,6 +119,19 @@ fun AdDroidHomeApp(
         label = "screen_transition",
     ) { screen ->
         when (screen) {
+            AppScreen.Restoring -> {
+                val restoringServerLabel = uiState.savedProfiles
+                    .firstOrNull { it.id == uiState.activeProfileId }
+                    ?.displayLabel
+                    ?: uiState.connection.serverName.trim().ifBlank {
+                        ServerConfig(baseUrl = uiState.connection.serverUrl).displayHost
+                    }
+                SessionRestoreScreen(
+                    serverLabel = restoringServerLabel,
+                    onCancel = viewModel::cancelSessionRestore,
+                )
+            }
+
             AppScreen.Connection -> ServerConnectionScreen(
                 state = uiState.connection,
                 savedProfiles = uiState.savedProfiles,
