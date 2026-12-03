@@ -11,6 +11,7 @@ import com.syxhen.addroidhome.data.network.model.RewriteEntryDto
 import com.syxhen.addroidhome.data.network.model.SafeSearchConfigDto
 import com.syxhen.addroidhome.data.network.model.ServiceGroupDto
 import com.syxhen.addroidhome.data.network.model.formatServiceGroupLabel
+import com.syxhen.addroidhome.tile.QuickSettingsTileAction
 
 enum class AppScreen {
     Connection,
@@ -188,6 +189,7 @@ data class SettingsUiState(
     val isClearingDnsCache: Boolean = false,
     val isClearingQueryLog: Boolean = false,
     val isResettingStats: Boolean = false,
+    val quickSettingsTileAction: QuickSettingsTileAction = QuickSettingsTileAction.Default,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
 )

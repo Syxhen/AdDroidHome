@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.syxhen.addroidhome.data.network.model.RewriteEntryDto
 import com.syxhen.addroidhome.data.network.model.SafeSearchConfigDto
 import com.syxhen.addroidhome.data.network.model.SafeSearchEngine
+import com.syxhen.addroidhome.tile.QuickSettingsTileAction
 import com.syxhen.addroidhome.ui.SettingsUiState
 import com.syxhen.addroidhome.ui.icons.add
 import com.syxhen.addroidhome.ui.icons.delete
@@ -74,6 +75,8 @@ fun SettingsContent(
     onClearQueryLog: () -> Unit,
     onResetStats: () -> Unit,
     modifier: Modifier = Modifier,
+    onSelectQuickSettingsTileAction: (QuickSettingsTileAction) -> Unit = {},
+    onAddQuickSettingsTile: () -> Unit = {},
 ) {
     var showAddRewriteDialog by remember { mutableStateOf(false) }
     var editingRewrite by remember { mutableStateOf<RewriteEntryDto?>(null) }
@@ -119,6 +122,14 @@ fun SettingsContent(
                         },
                         onEditEntry = { editingRewrite = it },
                         onDeleteEntry = { deletingRewrite = it },
+                    )
+                }
+
+                item(key = "quick_settings_tile") {
+                    QuickSettingsTileCard(
+                        selectedAction = state.quickSettingsTileAction,
+                        onSelectAction = onSelectQuickSettingsTileAction,
+                        onAddTileClick = onAddQuickSettingsTile,
                     )
                 }
 
@@ -566,6 +577,64 @@ private fun RewriteEntryRow(
                         tint = MaterialTheme.colorScheme.error,
                     )
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuickSettingsTileCard(
+    selectedAction: QuickSettingsTileAction,
+    onSelectAction: (QuickSettingsTileAction) -> Unit,
+    onAddTileClick: () -> Unit,
+) {
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Quick Settings Tile",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Choose what tapping the AdGuard DNS tile does while protection is active. Tapping while paused always re-enables protection.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                QuickSettingsTileAction.entries.forEach { action ->
+                    FilterChip(
+                        selected = selectedAction == action,
+                        onClick = { onSelectAction(action) },
+                        label = { Text(action.label) },
+                    )
+                }
+            }
+
+            FilledTonalButton(
+                onClick = onAddTileClick,
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Add Quick Settings Tile")
             }
         }
     }

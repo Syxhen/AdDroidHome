@@ -16,6 +16,11 @@ import com.syxhen.addroidhome.data.network.model.StatsDto
 import com.syxhen.addroidhome.data.repository.AdGuardRepository
 import com.syxhen.addroidhome.data.repository.DefaultAdGuardRepository
 import com.syxhen.addroidhome.data.storage.EncryptedServerConfigStorage
+import com.syxhen.addroidhome.tile.ProtectionTileService
+import com.syxhen.addroidhome.tile.QuickSettingsTileAction
+import com.syxhen.addroidhome.tile.QuickSettingsTilePreferences
+import com.syxhen.addroidhome.tile.SharedPreferencesQuickSettingsTilePreferences
+import com.syxhen.addroidhome.tile.TileAddResult
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,10 +31,21 @@ import kotlinx.coroutines.launch
 
 class AdGuardViewModel(
     private val repository: AdGuardRepository,
+    private val tilePreferences: QuickSettingsTilePreferences? = null,
+    private val onTileStateChanged: () -> Unit = {},
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(MainUiState())
+    private val _uiState = MutableStateFlow(
+        MainUiState(
+            settings = SettingsUiState(
+                quickSettingsTileAction = tilePreferences?.getTapAction()
+                    ?: QuickSettingsTileAction.Default,
+            ),
+        ),
+    )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
+
+    private var openSettingsWhenConnected: Boolean = false
 
     private var connectJob: Job? = null
     private var dashboardLoadJob: Job? = null
@@ -261,6 +277,7 @@ class AdGuardViewModel(
         if (wasActiveSession) {
             cancelAllTabJobs()
             connectJob?.cancel()
+            val tileAction = currentTileTapAction()
             _uiState.update {
                 MainUiState(
                     screen = AppScreen.Connection,
@@ -268,8 +285,10 @@ class AdGuardViewModel(
                     savedProfiles = updated.profiles,
                     activeProfileId = null,
                     connection = ServerConnectionUiState(),
+                    settings = SettingsUiState(quickSettingsTileAction = tileAction),
                 )
             }
+            onTileStateChanged()
         } else {
             _uiState.update { state ->
                 val clearedEditing = if (state.connection.editingProfileId == profileId) {
@@ -324,10 +343,17 @@ class AdGuardViewModel(
                     } else {
                         listOf(activeProfile)
                     }
+                    val tileAction = currentTileTapAction()
+                    val targetTab = if (openSettingsWhenConnected) {
+                        openSettingsWhenConnected = false
+                        MainTab.Settings
+                    } else {
+                        MainTab.Dashboard
+                    }
                     _uiState.update { state ->
                         state.copy(
                             screen = AppScreen.Dashboard,
-                            selectedTab = MainTab.Dashboard,
+                            selectedTab = targetTab,
                             savedProfiles = profiles,
                             activeProfileId = activeProfile.id.ifBlank { savedSnapshot.activeProfileId },
                             switchingProfileId = null,
@@ -355,8 +381,12 @@ class AdGuardViewModel(
                             queryLog = QueryLogUiState(),
                             filters = FiltersUiState(),
                             blockedServices = BlockedServicesUiState(),
-                            settings = SettingsUiState(),
+                            settings = SettingsUiState(quickSettingsTileAction = tileAction),
                         )
+                    }
+                    onTileStateChanged()
+                    if (targetTab == MainTab.Settings) {
+                        refreshSettings()
                     }
                 }
                 .onFailure { error ->
@@ -562,6 +592,7 @@ class AdGuardViewModel(
                             ),
                         )
                     }
+                    onTileStateChanged()
                 }
                 .onFailure { error ->
                     _uiState.update { state ->
@@ -1793,6 +1824,60 @@ class AdGuardViewModel(
         }
     }
 
+    fun openTilePreferences() {
+        if (_uiState.value.screen == AppScreen.Dashboard) {
+            onSelectTab(MainTab.Settings)
+        } else {
+            openSettingsWhenConnected = true
+        }
+    }
+
+    fun setQuickSettingsTileAction(action: QuickSettingsTileAction) {
+        tilePreferences?.setTapAction(action)
+        _uiState.update { state ->
+            state.copy(
+                settings = state.settings.copy(
+                    quickSettingsTileAction = action,
+                    statusMessage = "Quick Settings tile action set to ${action.label}",
+                    errorMessage = null,
+                ),
+            )
+        }
+        onTileStateChanged()
+    }
+
+    fun reportQuickSettingsTileAddResult(result: TileAddResult) {
+        _uiState.update { state ->
+            when (result) {
+                TileAddResult.Added -> state.copy(
+                    settings = state.settings.copy(
+                        statusMessage = "AdGuard DNS tile added to Quick Settings",
+                        errorMessage = null,
+                    ),
+                )
+                TileAddResult.AlreadyAdded -> state.copy(
+                    settings = state.settings.copy(
+                        statusMessage = "AdGuard DNS tile is already in Quick Settings",
+                        errorMessage = null,
+                    ),
+                )
+                TileAddResult.Dismissed -> state
+                TileAddResult.UnsupportedApi -> state.copy(
+                    settings = state.settings.copy(
+                        statusMessage = "Swipe down Quick Settings, tap Edit, and drag AdGuard DNS into your tiles.",
+                        errorMessage = null,
+                    ),
+                )
+                TileAddResult.Error -> state.copy(
+                    settings = state.settings.copy(
+                        errorMessage = "Could not open Quick Settings tile prompt. Add AdGuard DNS from the shade editor.",
+                        statusMessage = null,
+                    ),
+                )
+            }
+        }
+    }
+
     fun dismissSettingsFeedback() {
         _uiState.update { state ->
             state.copy(
@@ -1809,6 +1894,7 @@ class AdGuardViewModel(
         cancelAllTabJobs()
         repository.disconnect()
         val savedSnapshot = repository.getSavedProfiles()
+        val tileAction = currentTileTapAction()
         _uiState.update { state ->
             MainUiState(
                 screen = AppScreen.Connection,
@@ -1826,10 +1912,14 @@ class AdGuardViewModel(
                 queryLog = QueryLogUiState(),
                 filters = FiltersUiState(),
                 blockedServices = BlockedServicesUiState(),
-                settings = SettingsUiState(),
+                settings = SettingsUiState(quickSettingsTileAction = tileAction),
             )
         }
+        onTileStateChanged()
     }
+
+    private fun currentTileTapAction(): QuickSettingsTileAction =
+        tilePreferences?.getTapAction() ?: _uiState.value.settings.quickSettingsTileAction
 
     private fun cancelAllTabJobs() {
         dashboardLoadJob?.cancel()
@@ -1877,7 +1967,11 @@ class AdGuardViewModel(
                     val repository = DefaultAdGuardRepository(
                         storage = EncryptedServerConfigStorage(appContext),
                     )
-                    return AdGuardViewModel(repository) as T
+                    return AdGuardViewModel(
+                        repository = repository,
+                        tilePreferences = SharedPreferencesQuickSettingsTilePreferences(appContext),
+                        onTileStateChanged = { ProtectionTileService.requestTileRefresh(appContext) },
+                    ) as T
                 }
             }
         }

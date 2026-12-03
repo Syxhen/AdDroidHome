@@ -1,3 +1,4 @@
 <resources>
     <!-- app_name is generated per buildType via resValue in app/build.gradle.kts -->
+    <string name="qs_tile_label">AdGuard DNS</string>
 </resources>

@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Quick Settings Tile:**
+  - Toggle or pause AdGuard Home DNS protection directly from Android's Quick Settings shade (`AdGuard DNS`), showing live protection status, pause countdown, and active server label.
+  - Configurable tap action in **Settings → Quick Settings Tile** (`Pause 5 min`, `Pause 15 min`, `Pause 1 hour`, or `Toggle off`) with one-tap tile addition on Android 13+ (`StatusBarManager.requestAddTileService`), lock-screen unlock gating, and long-press deep-linking into Settings.
+
 ## [1.1.0] - 2026-11-30
 
 Adds multi-server profile management so users can save, label, edit, remove, and switch between multiple AdGuard Home instances without re-entering credentials.

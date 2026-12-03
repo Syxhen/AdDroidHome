@@ -2,9 +2,11 @@ package com.syxhen.addroidhome
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.service.quicksettings.TileService
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -12,7 +14,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -22,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.syxhen.addroidhome.data.model.ServerConfig
 import com.syxhen.addroidhome.data.network.LocalNetworkPolicy
+import com.syxhen.addroidhome.tile.ProtectionTileService
 import com.syxhen.addroidhome.ui.AdGuardViewModel
 import com.syxhen.addroidhome.ui.AppScreen
 import com.syxhen.addroidhome.ui.ConnectedHomeScreen
@@ -30,19 +35,37 @@ import com.syxhen.addroidhome.ui.theme.AdDroidHomeTheme
 import java.net.URI
 
 class MainActivity : ComponentActivity() {
+
+    private var tilePreferencesRequestToken by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent?.action == TileService.ACTION_QS_TILE_PREFERENCES) {
+            tilePreferencesRequestToken++
+        }
         enableEdgeToEdge()
         setContent {
             AdDroidHomeTheme {
-                AdDroidHomeApp()
+                AdDroidHomeApp(
+                    tilePreferencesRequestToken = tilePreferencesRequestToken,
+                )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == TileService.ACTION_QS_TILE_PREFERENCES) {
+            tilePreferencesRequestToken++
         }
     }
 }
 
 @Composable
-fun AdDroidHomeApp() {
+fun AdDroidHomeApp(
+    tilePreferencesRequestToken: Int = 0,
+) {
     val context = LocalContext.current
     val appContext = context.applicationContext
     val viewModel: AdGuardViewModel = viewModel(
@@ -50,6 +73,12 @@ fun AdDroidHomeApp() {
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var pendingProfileSwitchId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(tilePreferencesRequestToken) {
+        if (tilePreferencesRequestToken > 0) {
+            viewModel.openTilePreferences()
+        }
+    }
 
     val localNetworkPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -128,6 +157,13 @@ fun AdDroidHomeApp() {
                 onAddServer = viewModel::startAddServer,
                 onEditProfile = viewModel::startEditProfile,
                 onDeleteProfile = viewModel::deleteProfile,
+                onSelectQuickSettingsTileAction = viewModel::setQuickSettingsTileAction,
+                onAddQuickSettingsTile = {
+                    ProtectionTileService.requestAddTile(
+                        context = context,
+                        onResult = viewModel::reportQuickSettingsTileAddResult,
+                    )
+                },
                 onSelectTab = viewModel::onSelectTab,
                 onRefreshDashboard = viewModel::refreshDashboard,
                 onSelectStatsTimeRange = viewModel::onSelectStatsTimeRange,
