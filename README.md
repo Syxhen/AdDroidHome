@@ -10,7 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Syxhen/AdDroidHome/releases/latest"><img alt="Download the latest release" src="docs/images/download-badge.svg"></a>
+  <a href="https://github.com/Syxhen/AdDroidHome/releases/latest"><img alt="Download the latest stable release" src="docs/images/download-badge.svg"></a>
+  &nbsp;
+  <a href="https://github.com/Syxhen/AdDroidHome/releases"><img alt="Download the latest beta prerelease" src="docs/images/download-beta-badge.svg"></a>
   &nbsp;
   <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.syxhen.addroidhome%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FSyxhen%2FAdDroidHome%22%2C%22author%22%3A%22Syxhen%22%2C%22name%22%3A%22AdDroid%20Home%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22%5Eaddroidhome%5C%5C%5C%5C.apk%24%5C%22%7D%22%7D"><img alt="Add to Obtainium" src="docs/images/obtainium-badge.svg"></a>
 </p>
@@ -23,7 +25,8 @@
   <a href="#requirements"><img alt="Android 12+" src="https://img.shields.io/badge/Android-12%2B-3ddc84?logo=android&amp;logoColor=white"></a>
   <a href="#requirements"><img alt="Kotlin &amp; Jetpack Compose" src="https://img.shields.io/badge/Kotlin-Compose%20M3-7f52ff?logo=kotlin&amp;logoColor=white"></a>
   <a href="https://github.com/Syxhen/AdDroidHome/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Syxhen/AdDroidHome/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/Syxhen/AdDroidHome/releases"><img alt="Latest release, including betas" src="https://badgen.net/github/tag/Syxhen/AdDroidHome?label=newest&amp;color=e3793b"></a>
+  <a href="https://github.com/Syxhen/AdDroidHome/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/Syxhen/AdDroidHome?label=release&amp;color=4caf50"></a>
+  <a href="https://github.com/Syxhen/AdDroidHome/releases"><img alt="Latest beta prerelease" src="https://img.shields.io/github/v/release/Syxhen/AdDroidHome?include_prereleases&amp;sort=semver&amp;label=beta&amp;color=e3793b"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-2e7d32"></a>
 </p>
 
